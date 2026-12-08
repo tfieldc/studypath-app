@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StudyPath</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#EEF2F5;--surface:#fff;--ink:#14213D;--muted:#5B6B7F;--line:#D8E0E8;--accent:#0F6E6E;--accent-ink:#fff;--none:#B8C3CF;--learn:#D9980B;--master:#1F9D77;--warn:#B4472B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1720;--surface:#17212C;--ink:#E8EEF4;--muted:#93A3B5;--line:#263444;--accent:#3CC2B0;--accent-ink:#0F1720;--none:#46586B;--learn:#E8AE2C;--master:#3CC79A;--warn:#F0866A;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3{font-family:"Bricolage Grotesque",Figtree,system-ui,sans-serif;margin:0;line-height:1.15}
+h1{font-size:30px}h2{font-size:20px;margin-bottom:12px}h3{font-size:16px}
+.wrap{max-width:760px;margin:0 auto;padding:16px 16px 48px}
+nav{display:flex;gap:4px;align-items:center;margin-bottom:20px;border-bottom:1px solid var(--line)}
+nav .brand{font:700 18px "Bricolage Grotesque",sans-serif;margin-right:auto;padding:10px 0}
+nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);margin-bottom:-1px}
+nav button.on{color:var(--ink);border-color:var(--accent)}
+.sec{margin-top:28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.muted{color:var(--muted);font-size:14px}.warn{color:var(--warn);font-weight:600}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sp{margin-left:auto}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%}
+.trail{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0 4px}.dot{width:14px;height:14px;border-radius:50%;background:var(--none)}.dot.s1{background:var(--learn)}.dot.s2{background:var(--master)}
+button{font:600 14px Figtree,sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button.link{border:0;background:none;color:var(--accent);padding:4px 0;min-height:0}button.danger{color:var(--warn)}
+input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%}
+textarea{min-height:72px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.add{display:flex;gap:8px;margin-top:10px}.add input{flex:1;min-width:0}
+.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:6px 4px;font-size:13px}.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tp{padding:12px 0;border-top:1px solid var(--line)}.tp:first-child{border-top:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{border-radius:999px}.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.sc{display:grid;grid-template-columns:1fr auto auto;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.scores{display:grid;grid-template-columns:1fr 70px 70px;gap:8px;margin-top:10px}
+.big{font:700 40px "Bricolage Grotesque",sans-serif;line-height:1}
+ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}
+</style>
+</head>
+<body>
+<div class="wrap"><nav id="nav"></nav><main id="app"></main></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Public client settings. The publishable key is safe in the browser; row-level security protects the data.
+const SUPABASE_URL='https://apdpupngqtpngromicas.supabase.co';
+const SUPABASE_KEY='sb_publishable_CMrf4gtYKzaHSEixwILfyQ_9-aC2xMc';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const LBL=['Not started','Learning','Mastered'],DAY=864e5;
+const $=id=>document.getElementById(id),val=id=>($(id)||{value:''}).value.trim();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let U=null,D={subs:[],act:[],goal:3,name:''},tab='dash',sel=null,openT=null,armed=null,mode='in',msg='',busy=false;
+const fmt=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const pct=a=>Math.round(a.score/a.max_score*100);
+const mastery=s=>s.topics.length?Math.round(s.topics.filter(t=>t.status==2).length/s.topics.length*100):0;
+const overall=()=>{const t=D.subs.flatMap(s=>s.topics);return t.length?Math.round(t.reduce((a,x)=>a+x.status/2,0)/t.length*100):0};
+const weekDone=()=>D.act.filter(a=>a.counts_as_progress&&Date.now()-new Date(a.created_at)<7*DAY).length;
+const trail=s=>`<div class="trail">${s.topics.map(t=>`<span class="dot s${t.status}" title="${esc(t.name)}: ${LBL[t.status]}"></span>`).join('')}</div>`;
+
+async function load(){
+  if(!U){D={subs:[],act:[],goal:3,name:''};return render()}
+  const [s,a,p]=await Promise.all([
+    sb.from('subjects').select('id,name,created_at,topics(id,name,status,note,note_private,updated_at),assessments(id,name,score,max_score,taken_at)').eq('owner_id',U.id).order('created_at'),
+    sb.from('activity').select('text,counts_as_progress,created_at').eq('owner_id',U.id).order('created_at',{ascending:false}).limit(50),
+    sb.from('profiles').select('weekly_goal,display_name').eq('id',U.id).maybeSingle()]);
+  const err=s.error||a.error||p.error;if(err)msg=err.message;
+  D.subs=(s.data||[]).map(x=>({...x,topics:[...x.topics].sort((m,n)=>m.name.localeCompare(n.name)),assessments:[...x.assessments].sort((m,n)=>new Date(n.taken_at)-new Date(m.taken_at))}));
+  D.act=a.data||[];D.goal=p.data?p.data.weekly_goal:3;D.name=p.data?p.data.display_name:'';
+  render();
+}
+async function run(p){busy=true;const r=await p;busy=false;msg=r&&r.error?r.error.message:'';await load()}
+const log=(text,up)=>sb.from('activity').insert({owner_id:U.id,text,counts_as_progress:!!up});
+
+function authView(){
+  const up=mode=='up';
+  return`<h1>${up?'Create your account':'Welcome back'}</h1><p class="muted" style="margin:6px 0 16px">StudyPath tracks every topic, score and goal in one place.</p>
+  <div class="card">${up?'<label class="muted" for="an">Your name</label><input id="an" autocomplete="given-name" style="margin-bottom:10px">':''}
+  <label class="muted" for="ae">Email</label><input id="ae" type="email" autocomplete="email" style="margin-bottom:10px">
+  <label class="muted" for="ap">Password</label><input id="ap" type="password" autocomplete="${up?'new-password':'current-password'}">
+  <button class="pri" style="margin-top:12px" data-act="auth">${up?'Sign up':'Sign in'}</button>
+  <p class="warn" style="margin:10px 0 0">${esc(msg)}</p>
+  <button class="link" data-act="mode">${up?'I already have an account':'Create an account'}</button></div>`;
+}
+function dash(){
+  const wd=weekDone();
+  return`<h1>Your path</h1><p class="muted" style="margin:6px 0 16px">${esc(D.name||'Student')}’s progress</p>
+  <div class="card"><div class="row"><div class="big">${overall()}%</div><div class="muted">overall learning progress<br>Mastered counts fully, learning counts half.</div></div><div class="bar" style="margin-top:12px"><i style="width:${overall()}%;background:var(--accent)"></i></div></div>
+  <div class="card"><div class="row"><div><h3>Weekly goal</h3><div class="muted">${wd} of ${D.goal} topics moved forward in the last 7 days</div></div><div class="row sp"><button data-act="goal" data-v="-1" aria-label="Lower goal">−</button><button data-act="goal" data-v="1" aria-label="Raise goal">+</button></div></div><div class="bar" style="margin-top:12px"><i style="width:${Math.min(100,wd/D.goal*100)}%;background:var(--master)"></i></div></div>
+  <div class="sec"><h2>Subjects</h2>${D.subs.length?D.subs.map(s=>`<div class="card"><div class="row"><h3>${esc(s.name)}</h3><span class="muted">${mastery(s)}% mastered</span><button class="link sp" data-act="open" data-id="${s.id}">Open</button></div>${trail(s)}</div>`).join(''):'<div class="card muted">No subjects yet. Add your first one in Subjects.</div>'}</div>
+  <div class="sec"><h2>Recent activity</h2><div class="card">${D.act.length?`<ul>${D.act.slice(0,6).map(l=>`<li>${esc(l.text)} <span class="muted">· ${fmt(l.created_at)}</span></li>`).join('')}</ul>`:'<span class="muted">Activity shows up here as you update topics.</span>'}</div></div>`;
+}
+function subjects(){
+  const s=D.subs.find(x=>x.id==sel);
+  let h=`<h1>Subjects</h1><div class="chips" style="margin:14px 0">${D.subs.map(x=>`<button class="chip ${x.id==sel?'on':''}" data-act="open" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+  <div class="add" style="margin:0 0 16px"><input id="newSub" placeholder="New subject, e.g. Chemistry" aria-label="New subject name"><button class="pri" data-act="addSub">Add subject</button></div><p class="warn">${esc(msg)}</p>`;
+  if(!s)return h+'<div class="card muted">Pick a subject to manage its topics and scores.</div>';
+  return h+`<div class="card"><div class="row"><h2 style="margin:0">${esc(s.name)}</h2><span class="muted">${mastery(s)}% mastered</span><button class="link danger sp" data-act="delSub">${armed=='s'?'Tap again to delete':'Delete subject'}</button></div>${trail(s)}</div>
+  <div class="card"><h3>Topics</h3>${s.topics.length?s.topics.map(t=>`<div class="tp"><div class="row"><strong>${esc(t.name)}</strong><button class="link sp" data-act="note" data-id="${t.id}">${openT==t.id?'Hide notes':(t.note?'Notes ●':'Add notes')}</button></div>
+  <div class="seg" role="group" aria-label="Status of ${esc(t.name)}">${LBL.map((l,i)=>`<button class="${t.status==i?'on':''}" data-act="st" data-id="${t.id}" data-v="${i}">${l}</button>`).join('')}</div>
+  ${openT==t.id?`<textarea data-note="${t.id}" aria-label="Notes for ${esc(t.name)}" placeholder="What tripped you up? What to review?" style="margin-top:8px">${esc(t.note)}</textarea><button class="link" data-act="priv" data-id="${t.id}">${t.note_private?'Note is private. Make shareable':'Keep this note private'}</button> <button class="link danger" data-act="delTopic" data-id="${t.id}">${armed=='t'+t.id?'Tap again to delete':'Delete topic'}</button>`:''}</div>`).join(''):'<p class="muted">No topics yet.</p>'}
+  <div class="add"><input id="newTopic" placeholder="New topic" aria-label="New topic name"><button class="pri" data-act="addTopic">Add topic</button></div></div>
+  <div class="card"><h3>Assessments</h3>${s.assessments.length?s.assessments.map(x=>`<div class="sc"><span>${esc(x.name)} <span class="muted">· ${fmt(x.taken_at)}</span></span><span>${x.score}/${x.max_score}</span><strong>${pct(x)}%</strong></div>`).join(''):'<p class="muted">No scores yet.</p>'}
+  <div class="scores"><input id="aName" placeholder="Test name" aria-label="Assessment name"><input id="aScore" type="number" min="0" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="aMax" type="number" min="1" inputmode="decimal" placeholder="Out of" aria-label="Out of"></div><button class="pri" style="margin-top:8px" data-act="addAssess">Save score</button></div>`;
+}
+function render(){
+  if(!U){$('nav').innerHTML='<span class="brand">StudyPath</span>';$('app').innerHTML=authView();return}
+  $('nav').innerHTML='<span class="brand">StudyPath</span>'+[['dash','Dashboard'],['subs','Subjects']].map(([k,l])=>`<button class="${tab==k?'on':''}" data-act="tab" data-id="${k}">${l}</button>`).join('')+'<button class="link" data-act="out">Sign out</button>';
+  $('app').innerHTML=tab=='dash'?dash():subjects();
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b||busy)return;
+  const a=b.dataset.act,id=b.dataset.id,s=D.subs.find(x=>x.id==sel);
+  if(!['delSub','delTopic'].includes(a))armed=null;
+  if(a=='mode'){mode=mode=='in'?'up':'in';msg='';return render()}
+  if(a=='auth'){
+    const email=val('ae'),password=val('ap');
+    if(!email||!password){msg='Enter your email and password.';return render()}
+    busy=true;
+    const r=mode=='up'?await sb.auth.signUp({email,password,options:{data:{name:val('an')||'Student'}}}):await sb.auth.signInWithPassword({email,password});
+    busy=false;msg=r.error?r.error.message:(mode=='up'&&!r.data.session?'Check your email to confirm your account, then sign in.':'');
+    if(!r.error&&r.data.session){U=r.data.user;return load()}
+    return render();
+  }
+  if(a=='out'){await sb.auth.signOut();U=null;sel=null;return load()}
+  if(a=='tab'){tab=id;return render()}
+  if(a=='open'){sel=id;openT=null;tab='subs';return render()}
+  if(a=='note'){openT=openT==id?null:id;return render()}
+  if(a=='goal')return run(sb.from('profiles').update({weekly_goal:Math.max(1,Math.min(20,D.goal+ +b.dataset.v))}).eq('id',U.id));
+  if(a=='addSub'){const n=val('newSub');if(n)await run(sb.from('subjects').insert({owner_id:U.id,name:n}));return}
+  if(a=='delSub'){if(armed!='s'){armed='s';return render()}armed=null;sel=null;return run(sb.from('subjects').delete().eq('id',s.id))}
+  if(!s)return;
+  if(a=='addTopic'){const n=val('newTopic');if(n){await run(sb.from('topics').insert({subject_id:s.id,name:n}));await log(`Added ${n} to ${s.name}`)}return}
+  const t=s.topics.find(x=>x.id==id);
+  if(a=='st'&&t){const v=+b.dataset.v;if(t.status!=v){await run(sb.from('topics').update({status:v,updated_at:new Date().toISOString()}).eq('id',t.id));await log(`Moved ${t.name} to ${LBL[v]}`,v>t.status);await load()}return}
+  if(a=='priv'&&t)return run(sb.from('topics').update({note_private:!t.note_private}).eq('id',t.id));
+  if(a=='delTopic'&&t){if(armed!='t'+id){armed='t'+id;return render()}armed=null;openT=null;return run(sb.from('topics').delete().eq('id',t.id))}
+  if(a=='addAssess'){const sc=parseFloat(val('aScore')),mx=parseFloat(val('aMax')),n=val('aName')||'Assessment';if(isFinite(sc)&&isFinite(mx)&&mx>0){await run(sb.from('assessments').insert({subject_id:s.id,name:n,score:sc,max_score:mx}));await log(`Recorded ${n}: ${Math.round(sc/mx*100)}%`);await load()}}
+});
+document.addEventListener('change',async e=>{
+  const id=e.target.dataset.note;if(!id)return;
+  const r=await sb.from('topics').update({note:e.target.value}).eq('id',id);
+  if(r.error){msg=r.error.message;render()}else{const t=D.subs.flatMap(s=>s.topics).find(x=>x.id==id);if(t)t.note=e.target.value}
+});
+document.addEventListener('keydown',e=>{if(e.key!='Enter')return;const m={newSub:'addSub',newTopic:'addTopic',ap:'auth'}[e.target.id];if(m){const b=document.querySelector(`[data-act="${m}"]`);if(b)b.click()}});
+(async()=>{
+  const{data:{session}}=await sb.auth.getSession();U=session?session.user:null;
+  sb.auth.onAuthStateChange((_e,s)=>{const n=s?s.user:null;if((n&&n.id)!==(U&&U.id)){U=n;load()}});
+  load();
+})();
+</script>
+</body>
+</html>
