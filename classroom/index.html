@@ -54,6 +54,26 @@ svg text{fill:var(--muted);font:11px Figtree,sans-serif}
 .parts{margin-top:10px}.parts li{gap:8px}
 .goal{margin-top:10px}.goal .bar{margin-top:8px}
 .trl{margin-top:8px;font-size:13px}
+/* Calendar */
+.cal{margin-top:14px;padding:14px 12px}
+.calhead{margin-bottom:10px;gap:4px}.calhead strong{font:700 18px "Bricolage Grotesque",sans-serif;min-width:150px;text-align:center}
+button.ico{border:0;background:none;font-size:24px;line-height:1;padding:4px 10px;min-height:36px;color:var(--muted);border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.grid.wd span{font-size:12px;color:var(--muted);padding:2px 0 6px}
+.day{position:relative;display:block;width:100%;max-width:44px;aspect-ratio:1;margin:0 auto;padding:0;min-height:0;border:0;border-radius:999px;background:none;color:var(--ink);font:500 15px Figtree,sans-serif}
+.day:hover{background:var(--bg)}
+.day.today{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent);font-weight:700}
+.day.sel,.day.sel:hover{background:var(--accent);color:var(--accent-ink)}
+.day.has::after{content:"";position:absolute;left:50%;bottom:5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--accent)}
+.day.sel.has::after{background:var(--accent-ink)}
+.day.span{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.day.span:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.nb{display:none}
+@media (max-width:560px){.nb{display:block;flex-basis:100%;height:0}nav .beta{margin-right:0}}
+.ev{display:flex;gap:14px;align-items:flex-start}
+.evdate{flex:none;width:44px;text-align:center;border-right:1px solid var(--line);padding-right:12px}.evdate span{display:block;font-size:12px;color:var(--muted)}.evdate b{font:700 22px/1.1 "Bricolage Grotesque",sans-serif}
+.evbody{flex:1;min-width:0}.evdet{margin:6px 0 0;font-size:14px;white-space:pre-wrap;color:var(--ink)}
+.evgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.evgrid label{display:block}.evgrid input{margin-top:4px}
 @media (max-width:420px){.tiles{gap:6px}.tile{padding:10px}.big{font-size:22px}.scores{grid-template-columns:1fr 1fr}.scores input:first-child{grid-column:1/-1}}
 </style>
 </head>

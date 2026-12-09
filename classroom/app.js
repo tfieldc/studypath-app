@@ -31,9 +31,11 @@ async function load(){
   render();
 }
 async function loadTeacher(){
-  const c=await sb.from('classes').select('id,name,grade,class_code,created_at,students(id)').order('created_at',{ascending:false});
-  if(c.error)msg=c.error.message;
-  T.classes=c.data||[];
+  const [c,ev]=await Promise.all([
+    sb.from('classes').select('id,name,grade,class_code,created_at,students(id)').order('created_at',{ascending:false}),
+    sb.from('class_events').select(EV_COLS).gte('starts_on',evSince()).order('starts_on').limit(500)]);
+  if(c.error||ev.error)msg=(c.error||ev.error).message;
+  T.classes=c.data||[];E=ev.data||[];
   if(cls&&!T.classes.find(x=>x.id==cls))cls=null;
   if(!cls){T.students=[];T.reqs=[];T.posts=[];T.subjects=[];stu=null;return}
   const [s,r,a,sj,wk]=await Promise.all([
@@ -55,7 +57,7 @@ async function loadTeacher(){
   T.as=as.data||[];T.notes=no.data||[];T.prog={};(pr.data||[]).forEach(x=>{T.prog[x.topic_id]=x});
 }
 async function loadParent(){
-  const [k,a,u,r,sj,pr,as,no,wk]=await Promise.all([
+  const [k,a,u,r,sj,pr,as,no,wk,ev]=await Promise.all([
     sb.from('students').select('id,first_name,last_initial,class_id,weekly_goal,goal_focus,classes(name,teacher_name)').order('first_name'),
     sb.from('announcements').select('id,class_id,title,body,pinned,created_at').order('created_at',{ascending:false}).limit(30),
     sb.from('updates').select('id,student_id,kind,text,created_at').order('created_at',{ascending:false}).limit(40),
@@ -64,8 +66,10 @@ async function loadParent(){
     sb.from('topic_progress').select('student_id,topic_id,status,updated_at'),
     sb.from('assessments').select('id,student_id,subject_id,category_id,title,score,max_score,taken_on,created_at').order('taken_on',{ascending:false}),
     sb.from('notes').select('id,student_id,body,created_at').order('created_at',{ascending:false}),
-    sb.from('updates').select('student_id,created_at').eq('kind','progress').gte('created_at',weekStart().toISOString()).limit(1000)]);
-  const e=k.error||a.error||u.error||r.error||sj.error||pr.error||as.error||no.error||wk.error;if(e)msg=e.message;
+    sb.from('updates').select('student_id,created_at').eq('kind','progress').gte('created_at',weekStart().toISOString()).limit(1000),
+    sb.from('class_events').select(EV_COLS).gte('starts_on',evSince()).order('starts_on').limit(500)]);
+  const e=k.error||a.error||u.error||r.error||sj.error||pr.error||as.error||no.error||wk.error||ev.error;if(e)msg=e.message;
+  E=ev.data||[];
   const prog={};(pr.data||[]).forEach(x=>{prog[x.student_id+'|'+x.topic_id]=x});
   K={kids:k.data||[],ann:a.data||[],upd:u.data||[],reqs:r.data||[],
      subjects:(sj.data||[]).map(tidySubject),
@@ -116,6 +120,71 @@ function goalLine(s,done){
   return`<div class="goal"><div class="row"><strong>This week’s goal</strong><span class="muted sp">${met?'Goal met 🎉':`${done||0} of ${s.weekly_goal} topic${s.weekly_goal==1?'':'s'} mastered`}</span></div><div class="bar"><i style="width:${d/s.weekly_goal*100}%;background:${met?'var(--master)':'var(--accent)'}"></i></div>${s.goal_focus?`<div class="muted" style="margin-top:6px">Focus: ${esc(s.goal_focus)}</div>`:''}</div>`;
 }
 async function run(p,ok){busy=true;const r=await p;busy=false;msg=r&&r.error?r.error.message:'';info=r&&r.error?'':(ok||'');await load();return r}
+
+/* ---------- Calendar ---------- */
+const pad2=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const pDate=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const todayYmd=()=>ymd(new Date());
+const evEnd=e=>e.ends_on||e.starts_on;
+const evOn=(e,day)=>e.starts_on<=day&&evEnd(e)>=day;
+const evSince=()=>{const d=new Date();d.setDate(d.getDate()-120);return ymd(d)};
+const EV_COLS='id,class_id,title,details,starts_on,ends_on,start_time,end_time';
+const tFmt=t=>{if(!t)return'';const[h,m]=String(t).split(':').map(Number);return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+const dShort=s=>pDate(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+function evWhen(e){
+  const multi=e.ends_on&&e.ends_on!=e.starts_on;
+  const dates=multi?dShort(e.starts_on)+' – '+dShort(e.ends_on):'';
+  const times=e.start_time?tFmt(e.start_time)+(e.end_time?' – '+tFmt(e.end_time):''):(multi?'':'All day');
+  return[dates,times].filter(Boolean).join(' · ');
+}
+const evSort=(a,b)=>a.starts_on<b.starts_on?-1:a.starts_on>b.starts_on?1:String(a.start_time||'').localeCompare(String(b.start_time||''));
+let E=[],calM=null,calSel=null,calForm=false,tpage='classes';
+function calView(events,canEdit,classNames){
+  if(!calM){const n=new Date();calM=new Date(n.getFullYear(),n.getMonth(),1)}
+  const y=calM.getFullYear(),m=calM.getMonth(),days=new Date(y,m+1,0).getDate(),lead=new Date(y,m,1).getDay(),today=todayYmd();
+  const ev=[...events].sort(evSort),multiClass=Object.keys(classNames).length>1;
+  let cells='';for(let i=0;i<lead;i++)cells+='<span></span>';
+  for(let d=1;d<=days;d++){
+    const dt=new Date(y,m,d),k=ymd(dt),on=ev.filter(e=>evOn(e,k)),has=on.length>0;
+    // Dot for one-day events (and the first day of longer ones); soft band for days inside a longer event
+    const dot=on.some(e=>e.starts_on==k),band=on.some(e=>e.ends_on&&e.ends_on!=e.starts_on);
+    cells+=`<button class="day${k==today?' today':''}${k==calSel?' sel':''}${dot?' has':''}${band?' span':''}" data-act="calDay" data-id="${k}" aria-pressed="${k==calSel}" aria-label="${dt.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}${has?', has events':''}">${d}</button>`;
+  }
+  const wd=[0,1,2,3,4,5,6].map(i=>new Date(2026,10,1+i).toLocaleDateString(undefined,{weekday:'narrow'}));
+  const list=calSel?ev.filter(e=>evOn(e,calSel)):ev.filter(e=>evEnd(e)>=today).slice(0,8);
+  const heading=calSel?pDate(calSel).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}):'Coming up';
+  return`<div class="row"><h1>Calendar</h1>${canEdit&&!calForm?'<button class="pri sp" data-act="calNew">Add event</button>':''}</div>
+  ${canEdit&&calForm?calFormView():''}
+  <div class="card cal"><div class="row calhead"><button class="ico" data-act="calPrev" aria-label="Previous month">‹</button><strong>${calM.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</strong><button class="ico" data-act="calNext" aria-label="Next month">›</button><button class="link sp" data-act="calToday">Today</button></div>
+  <div class="grid wd" aria-hidden="true">${wd.map(w=>`<span>${w}</span>`).join('')}</div><div class="grid">${cells}</div></div>
+  <div class="sec"><div class="row"><h2 style="margin:0">${esc(heading)}</h2>${calSel?'<button class="link sp" data-act="calAll">Show what’s coming up</button>':''}</div>
+  <div style="margin-top:12px">${list.length?list.map(e=>evRow(e,canEdit,multiClass?classNames[e.class_id]:'',!calSel)).join(''):`<div class="card muted">${calSel?'Nothing on this day.':'Nothing coming up.'}</div>`}</div></div>`;
+}
+function evRow(e,canEdit,cname,showDate){
+  const d=pDate(e.starts_on);
+  return`<div class="card ev">${showDate?`<div class="evdate"><span>${d.toLocaleDateString(undefined,{month:'short'})}</span><b>${d.getDate()}</b></div>`:''}<div class="evbody"><h3>${esc(e.title)}</h3><div class="muted">${esc(evWhen(e))}${cname?' · '+esc(cname):''}</div>${e.details?`<p class="evdet">${esc(e.details)}</p>`:''}${canEdit?`<button class="link danger" style="margin-top:6px" data-act="delEv" data-id="${e.id}">${armed=='ev'+e.id?'Tap again to delete':'Delete'}</button>`:''}</div></div>`;
+}
+function calFormView(){
+  const cl=T.classes;
+  return`<div class="card" style="margin-top:14px"><h3>New event</h3>
+  ${cl.length>1?`<label class="muted" for="evClass" style="display:block;margin-top:8px">Class</label><select id="evClass">${cl.map(c=>`<option value="${c.id}" ${c.id==cls?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
+  <input id="evTitle" maxlength="100" placeholder="What’s happening? e.g. Picture day" aria-label="Event title" style="margin-top:8px">
+  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${calSel||todayYmd()}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date"></label><label class="muted">Starts at (optional)<input id="evStart" type="time"></label><label class="muted">Ends at (optional)<input id="evStop" type="time"></label></div>
+  <textarea id="evDetails" maxlength="1000" placeholder="Details (optional)" aria-label="Details" style="margin-top:8px"></textarea>
+  <div class="row" style="margin-top:10px"><button class="pri" data-act="calSave">Post event</button><button class="link" data-act="calCancel">Cancel</button></div>
+  <p class="muted" style="margin:8px 0 0">Parents in the class see it right away. They can’t change it.</p></div>`;
+}
+function tCalendar(){
+  if(!T.classes.length)return'<h1>Calendar</h1><div class="card muted" style="margin-top:14px">Create a class first, then you can add events here.</div>';
+  const names={};T.classes.forEach(c=>{names[c.id]=c.name});
+  return calView(E,true,names);
+}
+function pCalendar(){
+  if(!K.kids.length)return'<h1>Calendar</h1><div class="card muted" style="margin-top:14px">Join your child’s class to see its calendar.</div>';
+  const names={};K.kids.forEach(k=>{names[k.class_id]=k.classes?k.classes.name:''});
+  return calView(E,false,names);
+}
 
 /* ---------- Weighted grades ---------- */
 const byCreated=(m,n)=>new Date(m.created_at)-new Date(n.created_at);
@@ -325,14 +394,14 @@ function render(){
   const out='<button class="link" data-act="out">Sign out</button>';
   if(!U){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">beta</span>';$('app').innerHTML=authView();return}
   if(!P){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span>'+out;$('app').innerHTML=(msg?`<p class="warn">${esc(msg)}</p>`:'')+'<div class="card muted">Loading your account…</div>';return}
-  let nav='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">'+(P.role=='teacher'?'teacher':'parent')+'</span>',body;
+  let nav='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">'+(P.role=='teacher'?'teacher':'parent')+'</span><i class="nb"></i>',body;
   if(P.role=='teacher'){
-    nav+=`<button class="${cls?'':'on'}" data-act="back">My classes</button>`;
-    body=cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
+    nav+=`<button class="${tpage=='classes'&&!cls?'on':''}" data-act="back">My classes</button><button class="${tpage=='calendar'?'on':''}" data-act="tcal">Calendar</button>`;
+    body=tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
   }else{
     const n=K.upd.filter(unread).length;
-    nav+=`<button class="${ptab=='home'||ptab=='child'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button><button class="${ptab=='settings'?'on':''}" data-act="ptab" data-id="settings">Settings</button>`;
-    body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+    nav+=`<button class="${ptab=='home'||ptab=='child'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='calendar'?'on':''}" data-act="ptab" data-id="calendar">Calendar</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button><button class="${ptab=='settings'?'on':''}" data-act="ptab" data-id="settings">Settings</button>`;
+    body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
   }
   $('nav').innerHTML=nav+out;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
@@ -341,7 +410,7 @@ function render(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||busy)return;
   const a=b.dataset.act,id=b.dataset.id;
-  if(!['delStu','unlink','delPost','newCode','delSubj','delTopic','delScore','delNote','delCat'].includes(a))armed=null;
+  if(!['delStu','unlink','delPost','newCode','delSubj','delTopic','delScore','delNote','delCat','delEv'].includes(a))armed=null;
   if(a!='copy'&&a!='copyLetter')copied='';
   if(a=='mode'){mode=mode=='in'?'up':'in';msg='';return render()}
   if(a=='role'){draft={n:val('an'),e:val('ae')};signRole=id;return render()}
@@ -355,8 +424,13 @@ document.addEventListener('click',async e=>{
     if(!r.error&&r.data.session){U=r.data.user;draft={n:'',e:''};return load()}
     return render();
   }
-  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';msg='';info='';TR={};trLang='';trErr='';showOrig=new Set();return load()}
+  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';msg='';info='';TR={};trLang='';trErr='';showOrig=new Set();tpage='classes';calSel=null;calForm=false;calM=null;E=[];return load()}
   if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
+  /* calendar (teacher and parent) */
+  if(a=='calDay'){calSel=calSel==id?null:id;return render()}
+  if(a=='calPrev'||a=='calNext'){calM=new Date(calM.getFullYear(),calM.getMonth()+(a=='calPrev'?-1:1),1);return render()}
+  if(a=='calToday'){const n=new Date();calM=new Date(n.getFullYear(),n.getMonth(),1);calSel=todayYmd();return render()}
+  if(a=='calAll'){calSel=null;return render()}
   msg='';info='';
   if(a=='copy'||a=='copyLetter'){
     const c=T.classes.find(x=>x.id==cls);
@@ -365,8 +439,26 @@ document.addEventListener('click',async e=>{
     return render();
   }
   /* teacher */
-  if(a=='back'){cls=null;stu=null;return load()}
-  if(a=='open'){cls=id;stu=null;ctab='students';return load()}
+  if(a=='back'){cls=null;stu=null;tpage='classes';return load()}
+  if(a=='tcal'){tpage='calendar';calSel=null;calForm=false;window.scrollTo&&window.scrollTo(0,0);return render()}
+  if(a=='calNew'){calForm=true;return render()}
+  if(a=='calCancel'){calForm=false;return render()}
+  if(a=='calSave'){
+    const title=val('evTitle'),d=val('evDate'),end=val('evEnd'),st=val('evStart'),et=val('evStop'),det=($('evDetails')||{value:''}).value.trim();
+    const clsId=val('evClass')||cls||(T.classes[0]&&T.classes[0].id);
+    if(!title||!/^\d{4}-\d{2}-\d{2}$/.test(d)){msg='Add a title and a date.';return render()}
+    if(end&&end<d){msg='The last day can’t be before the first day.';return render()}
+    if(end&&(pDate(end)-pDate(d))/DAY>60){msg='Events can last up to 60 days.';return render()}
+    if(et&&!st){msg='Add a start time, or leave both times empty.';return render()}
+    if(st&&et&&(!end||end==d)&&et<=st){msg='The end time must be after the start time.';return render()}
+    busy=true;
+    const r=await sb.from('class_events').insert({class_id:clsId,title:title.slice(0,100),details:det.slice(0,1000),starts_on:d,ends_on:end&&end!=d?end:null,start_time:st||null,end_time:et||null});
+    busy=false;
+    if(r.error){msg=r.error.message;return render()}
+    calForm=false;calSel=d;calM=new Date(pDate(d).getFullYear(),pDate(d).getMonth(),1);info='Event posted. Parents in the class can see it now.';return load();
+  }
+  if(a=='delEv'){if(armed!='ev'+id){armed='ev'+id;return render()}armed=null;return run(sb.from('class_events').delete().eq('id',id),'Event deleted.')}
+  if(a=='open'){cls=id;stu=null;ctab='students';tpage='classes';return load()}
   if(a=='ctab'){ctab=id;return render()}
   if(a=='stu'){stu=id;noteDraft='';noteVis='private';window.scrollTo&&window.scrollTo(0,0);return load()}
   if(a=='backStu'){stu=null;ctab='students';return load()}
