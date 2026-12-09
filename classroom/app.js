@@ -1,14 +1,17 @@
 // StudyPath Classroom (Canada). Talks ONLY to the studypath-classroom-ca Supabase project.
-// This is a different database from the original student tracker in the folder above.
 const SB_URL='https://cfmievuuhtrxuythtnzu.supabase.co';
 const SB_KEY='sb_publishable_IU1P5mx6pGcEFAjJHfBKcA_6XINljeZ'; // public by design; row-level security protects the data
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=id=>document.getElementById(id),val=id=>($(id)||{value:''}).value.trim();
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const fmtD=d=>{const p=String(d||'').split('-');return p.length==3?new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString(undefined,{month:'short',day:'numeric'}):''};
+const LBL=['Not started','Learning','Mastered'],DAY=864e5;
+const pct=a=>Math.round(a.score/a.max_score*100);
 let U=null,P=null,mode='in',signRole='parent',draft={n:'',e:''},msg='',info='',busy=false,armed=null,copied='';
-let cls=null,ctab='students',ptab='home';
-let T={classes:[],students:[],reqs:[],posts:[]},K={kids:[],ann:[],upd:[],reqs:[]};
+let cls=null,ctab='students',stu=null,ptab='home',kidSel=null,noteVis='private',noteDraft='';
+let T={classes:[],students:[],reqs:[],posts:[],subjects:[],as:[],notes:[],prog:{}};
+let K={kids:[],ann:[],upd:[],reqs:[],subjects:[],prog:{},as:[],notes:[]};
 const unread=x=>!!P&&new Date(x.created_at)>new Date(P.updates_seen_at);
 const sname=s=>esc(s.first_name)+' '+esc(s.last_initial);
 const joinUrl=()=>location.origin+location.pathname;
@@ -26,24 +29,78 @@ async function loadTeacher(){
   if(c.error)msg=c.error.message;
   T.classes=c.data||[];
   if(cls&&!T.classes.find(x=>x.id==cls))cls=null;
-  if(!cls){T.students=[];T.reqs=[];T.posts=[];return}
-  const [s,r,a]=await Promise.all([
+  if(!cls){T.students=[];T.reqs=[];T.posts=[];T.subjects=[];stu=null;return}
+  const [s,r,a,sj]=await Promise.all([
     sb.from('students').select('id,first_name,last_initial,family_code,guardian_links(id,parent_name)').eq('class_id',cls).order('first_name'),
     sb.from('join_requests').select('id,parent_name,child_first,child_initial,created_at').eq('class_id',cls).eq('status','pending').order('created_at'),
-    sb.from('announcements').select('id,title,body,pinned,created_at').eq('class_id',cls).order('created_at',{ascending:false})]);
-  const e=s.error||r.error||a.error;if(e)msg=e.message;
+    sb.from('announcements').select('id,title,body,pinned,created_at').eq('class_id',cls).order('created_at',{ascending:false}),
+    sb.from('class_subjects').select('id,name,created_at,class_topics(id,name,created_at)').eq('class_id',cls).order('created_at')]);
+  const e=s.error||r.error||a.error||sj.error;if(e)msg=e.message;
   T.students=s.data||[];T.reqs=r.data||[];T.posts=a.data||[];
+  T.subjects=(sj.data||[]).map(x=>({...x,class_topics:[...x.class_topics].sort((m,n)=>new Date(m.created_at)-new Date(n.created_at))}));
+  if(stu&&!T.students.find(x=>x.id==stu))stu=null;
+  if(!stu){T.as=[];T.notes=[];T.prog={};return}
+  const [as,no,pr]=await Promise.all([
+    sb.from('assessments').select('id,subject_id,title,score,max_score,taken_on,created_at').eq('student_id',stu).order('taken_on',{ascending:false}).order('created_at',{ascending:false}),
+    sb.from('notes').select('id,body,visibility,created_at').eq('student_id',stu).order('created_at',{ascending:false}),
+    sb.from('topic_progress').select('topic_id,status,updated_at').eq('student_id',stu)]);
+  const e2=as.error||no.error||pr.error;if(e2)msg=e2.message;
+  T.as=as.data||[];T.notes=no.data||[];T.prog={};(pr.data||[]).forEach(x=>{T.prog[x.topic_id]=x});
 }
 async function loadParent(){
-  const [k,a,u,r]=await Promise.all([
+  const [k,a,u,r,sj,pr,as,no]=await Promise.all([
     sb.from('students').select('id,first_name,last_initial,class_id,classes(name,teacher_name)').order('first_name'),
     sb.from('announcements').select('id,class_id,title,body,pinned,created_at').order('created_at',{ascending:false}).limit(30),
     sb.from('updates').select('id,student_id,kind,text,created_at').order('created_at',{ascending:false}).limit(40),
-    sb.from('join_requests').select('id,child_first,child_initial,status,created_at').order('created_at',{ascending:false}).limit(10)]);
-  const e=k.error||a.error||u.error||r.error;if(e)msg=e.message;
-  K={kids:k.data||[],ann:a.data||[],upd:u.data||[],reqs:r.data||[]};
+    sb.from('join_requests').select('id,child_first,child_initial,status,created_at').order('created_at',{ascending:false}).limit(10),
+    sb.from('class_subjects').select('id,class_id,name,created_at,class_topics(id,name,created_at)').order('created_at'),
+    sb.from('topic_progress').select('student_id,topic_id,status,updated_at'),
+    sb.from('assessments').select('id,student_id,subject_id,title,score,max_score,taken_on,created_at').order('taken_on',{ascending:false}),
+    sb.from('notes').select('id,student_id,body,created_at').order('created_at',{ascending:false})]);
+  const e=k.error||a.error||u.error||r.error||sj.error||pr.error||as.error||no.error;if(e)msg=e.message;
+  const prog={};(pr.data||[]).forEach(x=>{prog[x.student_id+'|'+x.topic_id]=x});
+  K={kids:k.data||[],ann:a.data||[],upd:u.data||[],reqs:r.data||[],
+     subjects:(sj.data||[]).map(x=>({...x,class_topics:[...x.class_topics].sort((m,n)=>new Date(m.created_at)-new Date(n.created_at))})),
+     prog,as:as.data||[],notes:no.data||[]};
+  if(kidSel&&!K.kids.find(x=>x.id==kidSel)){kidSel=null;ptab='home'}
 }
 async function run(p,ok){busy=true;const r=await p;busy=false;msg=r&&r.error?r.error.message:'';info=r&&r.error?'':(ok||'');await load();return r}
+
+/* ---------- Shared progress pieces ---------- */
+function subjectBar(topics,statusOf){
+  const tot=topics.length;if(!tot)return'<div class="muted">No topics yet.</div>';
+  const n=[0,1,2].map(i=>topics.filter(t=>statusOf(t.id)==i).length);
+  return`<div class="stack" role="img" aria-label="${n[2]} mastered, ${n[1]} learning, ${n[0]} not started"><i style="width:${n[2]/tot*100}%;background:var(--master)"></i><i style="width:${n[1]/tot*100}%;background:var(--learn)"></i></div><div class="muted" style="margin-top:4px">${n[2]} mastered · ${n[1]} learning · ${n[0]} not started</div>`;
+}
+const legend='<div class="lg"><span>Not started</span><span class="l1">Learning</span><span class="l2">Mastered</span></div>';
+function scoreChart(list,label){
+  const a=[...list].sort((x,y)=>(x.taken_on<y.taken_on?-1:x.taken_on>y.taken_on?1:new Date(x.created_at)-new Date(y.created_at)));
+  const ps=a.map(pct),last=ps[ps.length-1],prev=ps.length>1?ps[ps.length-2]:null;
+  const trend=prev===null?'':last>prev?` · up ${last-prev} points`:last<prev?` · down ${prev-last} points`:' · same as last time';
+  const X=i=>a.length==1?160:20+i/(a.length-1)*280,Y=p=>105-Math.max(0,Math.min(100,p))*0.9;
+  let g=`<svg viewBox="0 0 320 128" width="100%" role="img" aria-label="${esc(label)} score history">`;
+  g+=`<line x1="0" x2="320" y1="${Y(65)}" y2="${Y(65)}" stroke="var(--muted)" stroke-dasharray="4 4" opacity=".6"/><text x="318" y="${Y(65)-4}" text-anchor="end">65%</text>`;
+  if(a.length>1)g+=`<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${ps.map((p,i)=>X(i).toFixed(1)+','+Y(p).toFixed(1)).join(' ')}"/>`;
+  ps.forEach((p,i)=>{g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="4" fill="${p<65?'var(--warn)':'var(--accent)'}"/>`;if(ps.length<=8)g+=`<text x="${X(i).toFixed(1)}" y="${(Y(p)-8).toFixed(1)}" text-anchor="middle">${p}%</text>`});
+  g+=`<text x="${X(0).toFixed(1)}" y="124" text-anchor="${a.length==1?'middle':'start'}">${esc(fmtD(a[0].taken_on))}</text>`;
+  if(a.length>1)g+=`<text x="${X(a.length-1).toFixed(1)}" y="124" text-anchor="end">${esc(fmtD(a[a.length-1].taken_on))}</text>`;
+  return`<div class="card"><div class="row"><h3>${esc(label)}</h3><span class="muted sp">Latest ${last}%${trend}</span></div>${g}</div>`;
+}
+function attention(subjects,scores,progOf){
+  const out=[],now=Date.now();
+  subjects.forEach(s=>{
+    const a=scores.filter(x=>x.subject_id==s.id).sort((x,y)=>(x.taken_on<y.taken_on?1:x.taken_on>y.taken_on?-1:new Date(y.created_at)-new Date(x.created_at)))[0];
+    if(a&&pct(a)<65)out.push(`${s.name}: latest score was ${pct(a)}% (${a.title})`);
+    s.class_topics.forEach(t=>{const p=progOf(t.id);if(p&&p.status==1){const d=Math.floor((now-new Date(p.updated_at))/DAY);if(d>14)out.push(`${t.name} (${s.name}): still learning after ${d} days`)}});
+  });
+  return out;
+}
+function scoreGroups(subjects,scores){
+  const g=subjects.map(s=>({label:s.name,list:scores.filter(x=>x.subject_id==s.id)})).filter(x=>x.list.length);
+  const other=scores.filter(x=>!x.subject_id||!subjects.find(s=>s.id==x.subject_id));
+  if(other.length)g.push({label:'Other scores',list:other});
+  return g;
+}
 
 /* ---------- Sign in ---------- */
 function authView(){
@@ -65,17 +122,40 @@ function tClasses(){
 }
 function tClass(){
   const c=T.classes.find(x=>x.id==cls);
-  const tabs=[['students','Students'],['requests','Requests'+(T.reqs.length?` (${T.reqs.length})`:'')],['posts','Announcements']];
+  const tabs=[['students','Students'],['subjects','Subjects'],['requests','Requests'+(T.reqs.length?` (${T.reqs.length})`:'')],['posts','Announcements']];
   return`<button class="link" data-act="back">← All classes</button><h1 style="margin-top:6px">${esc(c.name)}</h1>
   <div class="card" style="margin-top:12px"><div class="muted">Class code for parents</div><div class="row" style="margin-top:6px"><span class="code">${esc(c.class_code)}</span><button data-act="copy" data-id="${esc(c.class_code)}">${copied==c.class_code?'Copied!':'Copy code'}</button><button data-act="copyLetter">${copied=='letter'?'Copied!':'Copy letter for parents'}</button></div>
   <div style="margin-top:8px"><button class="link danger" data-act="newCode">${armed=='code'?'Tap again. The old code will stop working':'Get a new class code'}</button></div></div>
-  <div class="chips" style="margin:14px 0">${tabs.map(([k,l])=>`<button class="chip ${ctab==k?'on':''}" data-act="ctab" data-id="${k}">${l}</button>`).join('')}</div>`+(ctab=='students'?tStudents():ctab=='requests'?tRequests():tPosts());
+  <div class="chips" style="margin:14px 0">${tabs.map(([k,l])=>`<button class="chip ${ctab==k?'on':''}" data-act="ctab" data-id="${k}">${l}</button>`).join('')}</div>`+(ctab=='students'?tStudents():ctab=='subjects'?tSubjects():ctab=='requests'?tRequests():tPosts());
 }
 function tStudents(){
   return`<div class="card"><h3>Add a student</h3><p class="muted" style="margin:4px 0 0">First name and last initial only.</p><div class="add"><input id="sFirst" placeholder="First name" aria-label="First name"><input id="sInit" placeholder="Initial" maxlength="2" aria-label="Last initial" style="max-width:90px"><button class="pri" data-act="addStu">Add</button></div></div>
-  ${T.students.map(s=>`<div class="card"><div class="row"><h3>${sname(s)}</h3><button class="link danger sp" data-act="delStu" data-id="${s.id}">${armed=='s'+s.id?'Tap again to delete':'Delete student'}</button></div>
-  <div class="muted" style="margin-top:6px">Family code <strong>${esc(s.family_code)}</strong> <button class="link" data-act="copy" data-id="${esc(s.family_code)}">${copied==s.family_code?'Copied!':'Copy'}</button> <button class="link" data-act="newFam" data-id="${s.id}">New code</button></div>
-  <div style="margin-top:8px">${s.guardian_links.length?s.guardian_links.map(g=>`<div class="row"><span>${esc(g.parent_name)}</span><button class="link danger sp" data-act="unlink" data-id="${g.id}">${armed=='l'+g.id?'Tap again to remove':'Remove'}</button></div>`).join(''):'<span class="muted">No parents linked yet.</span>'}</div></div>`).join('')||'<div class="card muted">No students yet.</div>'}`;
+  ${T.students.map(s=>`<div class="card"><div class="row"><h3>${sname(s)}</h3><button class="pri sp" data-act="stu" data-id="${s.id}">Progress, scores and notes</button></div>
+  <div class="muted" style="margin-top:8px">Family code <strong>${esc(s.family_code)}</strong> <button class="link" data-act="copy" data-id="${esc(s.family_code)}">${copied==s.family_code?'Copied!':'Copy'}</button> <button class="link" data-act="newFam" data-id="${s.id}">New code</button></div>
+  <div style="margin-top:8px">${s.guardian_links.length?s.guardian_links.map(g=>`<div class="row"><span>${esc(g.parent_name)}</span><button class="link danger sp" data-act="unlink" data-id="${g.id}">${armed=='l'+g.id?'Tap again to remove':'Remove'}</button></div>`).join(''):'<span class="muted">No parents linked yet.</span>'}</div>
+  <div style="margin-top:8px"><button class="link danger" data-act="delStu" data-id="${s.id}">${armed=='s'+s.id?'Tap again to delete this student and all their records':'Delete student'}</button></div></div>`).join('')||'<div class="card muted">No students yet.</div>'}`;
+}
+function tSubjects(){
+  return`<div class="card"><h3>Add a subject</h3><p class="muted" style="margin:4px 0 0">Subjects and topics are shared by the whole class. You then mark each student’s progress on their own page.</p><div class="add"><input id="subjNew" placeholder="Subject, e.g. Math" aria-label="Subject name"><button class="pri" data-act="addSubj">Add</button></div></div>
+  ${T.subjects.map(s=>`<div class="card"><div class="row"><h3>${esc(s.name)}</h3><span class="muted">${s.class_topics.length} topic${s.class_topics.length==1?'':'s'}</span><button class="link danger sp" data-act="delSubj" data-id="${s.id}">${armed=='sj'+s.id?'Tap again. Removes its topics and progress':'Delete subject'}</button></div>
+  <ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row">${esc(t.name)}<button class="link danger sp" data-act="delTopic" data-id="${t.id}">${armed=='tp'+t.id?'Tap again to delete':'Delete'}</button></li>`).join('')}</ul>
+  <div class="add"><input id="tn-${s.id}" placeholder="New topic, e.g. Fractions" aria-label="New topic for ${esc(s.name)}"><button data-act="addTopic" data-id="${s.id}">Add topic</button></div></div>`).join('')||'<div class="card muted">No subjects yet. Add one above, like Math or Reading.</div>'}`;
+}
+function tStudent(){
+  const s=T.students.find(x=>x.id==stu),statusOf=id=>T.prog[id]?T.prog[id].status:0;
+  const subjName=id=>{const x=T.subjects.find(y=>y.id==id);return x?x.name:''};
+  return`<button class="link" data-act="backStu">← Back to students</button><h1 style="margin-top:6px">${sname(s)}</h1>
+  <div class="sec"><h2>Progress</h2>${T.subjects.length?T.subjects.map(sj=>`<div class="card"><div class="row"><h3>${esc(sj.name)}</h3></div>${subjectBar(sj.class_topics,statusOf)}
+  ${sj.class_topics.map(t=>`<div class="tp"><strong>${esc(t.name)}</strong><div class="seg" role="group" aria-label="${esc(t.name)} status">${LBL.map((l,i)=>`<button class="${statusOf(t.id)==i?'on':''}" data-act="tst" data-id="${t.id}" data-v="${i}">${l}</button>`).join('')}</div></div>`).join('')}</div>`).join('')+legend:`<div class="card muted">Add subjects and topics in the Subjects tab first.</div>`}</div>
+  <div class="sec"><h2>Scores</h2><div class="card"><h3>Add a score</h3>
+  <div class="scores"><input id="aT" placeholder="Test name" aria-label="Test name"><input id="aS" type="number" min="0" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="aM" type="number" min="1" inputmode="decimal" placeholder="Out of" aria-label="Out of"></div>
+  <select id="aSub" aria-label="Subject" style="margin-top:8px"><option value="">No subject</option>${T.subjects.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+  <button class="pri" style="margin-top:8px" data-act="addScore">Save score</button><p class="muted" style="margin:8px 0 0">Parents see scores right away.</p></div>
+  ${T.as.length?`<div class="card">${T.as.map(x=>`<div class="sc"><span>${esc(x.title)} <span class="muted">· ${esc(subjName(x.subject_id)||'No subject')} · ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score} <strong>${pct(x)}%</strong></span><button class="link danger" data-act="delScore" data-id="${x.id}">${armed=='as'+x.id?'Tap again':'Delete'}</button></div>`).join('')}</div>`:''}</div>
+  <div class="sec"><h2>Notes</h2><div class="card"><textarea id="nBody" placeholder="Write a note about ${esc(s.first_name)}" aria-label="Note">${esc(noteDraft)}</textarea>
+  <div class="chips" style="margin-top:8px">${[['private','Only me'],['shared','Share with parents']].map(([k,l])=>`<button class="chip ${noteVis==k?'on':''}" aria-pressed="${noteVis==k}" data-act="nvis" data-id="${k}">${l}</button>`).join('')}</div>
+  <button class="pri" style="margin-top:10px" data-act="addNote">Save note</button></div>
+  ${T.notes.map(n=>`<div class="card"><div class="row"><span class="tag ${n.visibility=='shared'?'on':''}">${n.visibility=='shared'?'Shared with parents':'Only you'}</span><span class="muted sp">${fmt(n.created_at)}</span></div><p style="margin:8px 0;white-space:pre-wrap">${esc(n.body)}</p><button class="link danger" data-act="delNote" data-id="${n.id}">${armed=='nt'+n.id?'Tap again to delete':'Delete'}</button></div>`).join('')}</div>`;
 }
 function tRequests(){
   if(!T.reqs.length)return'<div class="card muted">No parents are waiting. When a parent enters your class code, their request shows up here.</div>';
@@ -102,9 +182,24 @@ function pHome(){
   return`<h1>Hello, ${esc(P.display_name)}</h1>
   ${n?`<div class="banner" style="margin-top:12px"><div class="row"><strong>${n} new update${n==1?'':'s'}</strong><button class="sp" data-act="seen">Mark all as seen</button></div></div>`:''}
   ${!K.kids.length?`<div class="card" style="margin-top:14px"><h3>Join your child’s class</h3><p class="muted" style="margin:4px 0 0">Use the class code from your teacher. Go to the Join tab to enter it.</p><button class="pri" style="margin-top:10px" data-act="ptab" data-id="join">Join a class</button></div>`:''}
+  ${K.kids.length?`<div class="sec"><h2>My children</h2>${K.kids.map(k=>`<div class="card"><div class="row"><div><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div><button class="pri sp" data-act="kid" data-id="${k.id}">See progress</button></div></div>`).join('')}</div>`:''}
   <div class="sec"><h2>Announcements</h2>${ann.length?ann.map(a=>{const c=cl(a.class_id);return`<div class="card ${unread(a)?'unread':''}"><div class="row"><h3>${a.pinned?'📌 ':''}${esc(a.title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${a.body?`<p style="margin:8px 0;white-space:pre-wrap">${esc(a.body)}</p>`:''}<div class="muted">${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''}</div></div>`}).join(''):'<div class="card muted">No announcements yet.</div>'}</div>
-  <div class="sec"><h2>Updates about your child</h2>${per.length?`<div class="card"><ul>${per.map(u=>{const k=kid(u.student_id);return`<li class="${unread(u)?'unread':''}">${k?`<strong>${esc(k.first_name)}</strong>: `:''}${esc(u.text)} <span class="muted">· ${fmt(u.created_at)}</span></li>`}).join('')}</ul></div>`:'<div class="card muted">Nothing new yet. Scores and shared notes show up here.</div>'}</div>
-  ${K.kids.length?`<div class="sec"><h2>My children</h2>${K.kids.map(k=>`<div class="card"><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div>`).join('')}</div>`:''}`;
+  <div class="sec"><h2>Updates about your child</h2>${per.length?`<div class="card"><ul>${per.map(u=>{const k=kid(u.student_id);return`<li class="${unread(u)?'unread':''}">${k?`<strong>${esc(k.first_name)}</strong>: `:''}${esc(u.text)} <span class="muted">· ${fmt(u.created_at)}</span></li>`}).join('')}</ul></div>`:'<div class="card muted">Nothing new yet. Scores, shared notes and mastered topics show up here.</div>'}</div>`;
+}
+function pChild(){
+  const k=K.kids.find(x=>x.id==kidSel);
+  const subjects=K.subjects.filter(s=>s.class_id==k.class_id);
+  const progOf=id=>K.prog[k.id+'|'+id],statusOf=id=>{const p=progOf(id);return p?p.status:0};
+  const scores=K.as.filter(a=>a.student_id==k.id),notes=K.notes.filter(n=>n.student_id==k.id);
+  const topics=subjects.flatMap(s=>s.class_topics),mastered=topics.filter(t=>statusOf(t.id)==2).length;
+  const avg=scores.length?Math.round(scores.reduce((a,x)=>a+pct(x),0)/scores.length):null;
+  const att=attention(subjects,scores,progOf),groups=scoreGroups(subjects,scores);
+  return`<button class="link" data-act="ptab" data-id="home">← Home</button><h1 style="margin-top:6px">${sname(k)}</h1><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
+  <div class="tiles" style="margin-top:14px"><div class="tile"><div class="big">${mastered}<span class="muted" style="font-size:16px">/${topics.length}</span></div><div class="muted">topics mastered</div></div><div class="tile"><div class="big">${avg===null?'–':avg+'%'}</div><div class="muted">average score</div></div><div class="tile"><div class="big">${scores.length}</div><div class="muted">scores posted</div></div></div>
+  <div class="sec"><h2>Needs attention</h2><div class="card">${att.length?`<ul>${att.map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul>`:'<span class="muted">Nothing flagged right now.</span>'}</div></div>
+  <div class="sec"><h2>Progress by subject</h2>${subjects.length?subjects.map(s=>`<div class="card"><h3>${esc(s.name)}</h3>${subjectBar(s.class_topics,statusOf)}${s.class_topics.length?`<ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row"><span class="dot s${statusOf(t.id)}"></span>${esc(t.name)}<span class="muted sp">${LBL[statusOf(t.id)]}</span></li>`).join('')}</ul>`:''}</div>`).join('')+legend:'<div class="card muted">The teacher hasn’t added subjects yet.</div>'}</div>
+  <div class="sec"><h2>Scores</h2>${groups.length?groups.map(g=>scoreChart(g.list,g.label)+`<div class="card" style="margin-top:-6px">${[...g.list].sort((x,y)=>x.taken_on<y.taken_on?1:-1).map(x=>`<div class="sc"><span>${esc(x.title)} <span class="muted">· ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score}</span><strong>${pct(x)}%</strong></div>`).join('')}</div>`).join(''):'<div class="card muted">No scores posted yet.</div>'}</div>
+  <div class="sec"><h2>Notes from the teacher</h2>${notes.length?notes.map(n=>`<div class="card"><div class="muted">${fmt(n.created_at)}</div><p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p></div>`).join(''):'<div class="card muted">No shared notes yet.</div>'}</div>`;
 }
 function pJoin(){
   const st={pending:'Waiting for your teacher',approved:'Approved',rejected:'Declined'};
@@ -124,11 +219,11 @@ function render(){
   let nav='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">'+(P.role=='teacher'?'teacher':'parent')+'</span>',body;
   if(P.role=='teacher'){
     nav+=`<button class="${cls?'':'on'}" data-act="back">My classes</button>`;
-    body=cls&&T.classes.find(x=>x.id==cls)?tClass():tClasses();
+    body=cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
   }else{
     const n=K.upd.filter(unread).length;
-    nav+=`<button class="${ptab=='home'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button>`;
-    body=ptab=='join'?pJoin():pHome();
+    nav+=`<button class="${ptab!='join'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button>`;
+    body=ptab=='join'?pJoin():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
   }
   $('nav').innerHTML=nav+out;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
@@ -137,7 +232,7 @@ function render(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||busy)return;
   const a=b.dataset.act,id=b.dataset.id;
-  if(!['delStu','unlink','delPost','newCode'].includes(a))armed=null;
+  if(!['delStu','unlink','delPost','newCode','delSubj','delTopic','delScore','delNote'].includes(a))armed=null;
   if(a!='copy'&&a!='copyLetter')copied='';
   if(a=='mode'){mode=mode=='in'?'up':'in';msg='';return render()}
   if(a=='role'){draft={n:val('an'),e:val('ae')};signRole=id;return render()}
@@ -151,7 +246,7 @@ document.addEventListener('click',async e=>{
     if(!r.error&&r.data.session){U=r.data.user;draft={n:'',e:''};return load()}
     return render();
   }
-  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;msg='';info='';return load()}
+  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';msg='';info='';return load()}
   msg='';info='';
   if(a=='copy'||a=='copyLetter'){
     const c=T.classes.find(x=>x.id==cls);
@@ -160,9 +255,11 @@ document.addEventListener('click',async e=>{
     return render();
   }
   /* teacher */
-  if(a=='back'){cls=null;return load()}
-  if(a=='open'){cls=id;ctab='students';return load()}
+  if(a=='back'){cls=null;stu=null;return load()}
+  if(a=='open'){cls=id;stu=null;ctab='students';return load()}
   if(a=='ctab'){ctab=id;return render()}
+  if(a=='stu'){stu=id;noteDraft='';noteVis='private';window.scrollTo&&window.scrollTo(0,0);return load()}
+  if(a=='backStu'){stu=null;ctab='students';return load()}
   if(a=='addClass'){
     const name=val('cName');if(!name){msg='Give the class a name.';return render()}
     busy=true;const r=await sb.from('classes').insert({name,grade:val('cGrade')}).select('id').single();busy=false;
@@ -178,13 +275,36 @@ document.addEventListener('click',async e=>{
   if(a=='post'){const t=val('pTitle');if(!t){msg='Add a title.';return render()}return run(sb.from('announcements').insert({class_id:cls,title:t,body:val('pBody'),pinned:!!($('pPin')||{}).checked}),'Announcement sent to all parents in this class.')}
   if(a=='delPost'){if(armed!='p'+id){armed='p'+id;return render()}armed=null;return run(sb.from('announcements').delete().eq('id',id))}
   if(a=='newCode'){if(armed!='code'){armed='code';return render()}armed=null;return run(sb.rpc('new_class_code',{p_class:cls}),'New class code created. The old code no longer works.')}
+  if(a=='addSubj'){const n=val('subjNew');if(!n){msg='Enter a subject name.';return render()}return run(sb.from('class_subjects').insert({class_id:cls,name:n}))}
+  if(a=='delSubj'){if(armed!='sj'+id){armed='sj'+id;return render()}armed=null;return run(sb.from('class_subjects').delete().eq('id',id))}
+  if(a=='addTopic'){const n=val('tn-'+id);if(!n){msg='Enter a topic name.';return render()}return run(sb.from('class_topics').insert({subject_id:id,name:n}))}
+  if(a=='delTopic'){if(armed!='tp'+id){armed='tp'+id;return render()}armed=null;return run(sb.from('class_topics').delete().eq('id',id))}
+  if(a=='tst'){const v=+b.dataset.v;if(T.prog[id]&&T.prog[id].status==v)return render();return run(sb.rpc('set_topic_status',{p_student:stu,p_topic:id,p_status:v}),v==2?'Marked as mastered. Parents get an update.':'')}
+  if(a=='addScore'){
+    const t=val('aT'),sc=parseFloat(val('aS')),mx=parseFloat(val('aM')),sj=val('aSub');
+    if(!t||!isFinite(sc)||!isFinite(mx)||mx<=0||sc<0){msg='Enter a test name, a score and what it is out of.';return render()}
+    return run(sb.from('assessments').insert({student_id:stu,subject_id:sj||null,title:t,score:sc,max_score:mx}),'Score saved. Parents can see it now.');
+  }
+  if(a=='delScore'){if(armed!='as'+id){armed='as'+id;return render()}armed=null;return run(sb.from('assessments').delete().eq('id',id))}
+  if(a=='nvis'){noteDraft=($('nBody')||{value:''}).value;noteVis=id;return render()}
+  if(a=='addNote'){
+    const body=($('nBody')||{value:''}).value.trim();if(!body){msg='Write the note first.';return render()}
+    const vis=noteVis;noteDraft='';
+    return run(sb.from('notes').insert({student_id:stu,body,visibility:vis}),vis=='shared'?'Note saved and shared with parents.':'Private note saved. Only you can see it.');
+  }
+  if(a=='delNote'){if(armed!='nt'+id){armed='nt'+id;return render()}armed=null;return run(sb.from('notes').delete().eq('id',id))}
   /* parent */
-  if(a=='ptab'){ptab=id;return render()}
+  if(a=='ptab'){ptab=id;kidSel=null;return render()}
+  if(a=='kid'){kidSel=id;ptab='child';window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='seen'){P.updates_seen_at=new Date().toISOString();return run(sb.from('profiles').update({updates_seen_at:P.updates_seen_at}).eq('id',U.id))}
   if(a=='join'){const c=val('jCode'),f=val('jFirst'),i=val('jInit');if(!c||!f||!i){msg='Enter the class code, your child’s first name and last initial.';return render()}return run(sb.rpc('request_join',{p_code:c,p_first:f,p_initial:i}),'Request sent. Your teacher will approve it.')}
   if(a=='claim'){const c=val('fCode');if(!c){msg='Enter the family code.';return render()}const r=await run(sb.rpc('claim_family_code',{p_code:c}),'Linked! Your child now appears on your Home screen.');if(!r.error){ptab='home';render()}return}
 });
-document.addEventListener('keydown',e=>{if(e.key!='Enter')return;const m={ap:'auth',cName:'addClass',sInit:'addStu',jInit:'join',fCode:'claim'}[e.target.id];if(m){const b=document.querySelector(`[data-act="${m}"]`);if(b)b.click()}});
+document.addEventListener('keydown',e=>{
+  if(e.key!='Enter')return;const id=e.target.id||'';
+  if(id.indexOf('tn-')==0){const b=document.querySelector(`[data-act="addTopic"][data-id="${id.slice(3)}"]`);if(b)b.click();return}
+  const m={ap:'auth',cName:'addClass',sInit:'addStu',jInit:'join',fCode:'claim',subjNew:'addSubj',aM:'addScore'}[id];if(m){const b=document.querySelector(`[data-act="${m}"]`);if(b)b.click()}
+});
 (async()=>{
   const{data:{session}}=await sb.auth.getSession();U=session?session.user:null;
   sb.auth.onAuthStateChange((_e,s)=>{const n=s?s.user:null;if((n&&n.id)!==(U&&U.id)){U=n;load()}});
