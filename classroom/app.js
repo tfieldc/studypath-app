@@ -163,17 +163,18 @@ function calView(events,canEdit,classNames){
 }
 function evRow(e,canEdit,cname,showDate){
   const d=pDate(e.starts_on);
-  return`<div class="card ev">${showDate?`<div class="evdate"><span>${d.toLocaleDateString(undefined,{month:'short'})}</span><b>${d.getDate()}</b></div>`:''}<div class="evbody"><h3>${esc(e.title)}</h3><div class="muted">${esc(evWhen(e))}${cname?' · '+esc(cname):''}</div>${e.details?`<p class="evdet">${esc(e.details)}</p>`:''}${canEdit?`<button class="link danger" style="margin-top:6px" data-act="delEv" data-id="${e.id}">${armed=='ev'+e.id?'Tap again to delete':'Delete'}</button>`:''}</div></div>`;
+  return`<div class="card ev">${showDate?`<div class="evdate"><span>${d.toLocaleDateString(undefined,{month:'short'})}</span><b>${d.getDate()}</b></div>`:''}<div class="evbody"><h3>${esc(e.title)}</h3><div class="muted">${esc(evWhen(e))}${cname?' · '+esc(cname):''}</div>${e.details?`<p class="evdet">${esc(e.details)}</p>`:''}${canEdit?`<div class="row" style="margin-top:6px;gap:16px"><button class="link" data-act="calEdit" data-id="${e.id}">Edit</button><button class="link danger" data-act="delEv" data-id="${e.id}">${armed=='ev'+e.id?'Tap again to delete':'Delete'}</button></div>`:''}</div></div>`;
 }
 function calFormView(){
-  const cl=T.classes;
-  return`<div class="card" style="margin-top:14px"><h3>New event</h3>
-  ${cl.length>1?`<label class="muted" for="evClass" style="display:block;margin-top:8px">Class</label><select id="evClass">${cl.map(c=>`<option value="${c.id}" ${c.id==cls?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
-  <input id="evTitle" maxlength="100" placeholder="What’s happening? e.g. Picture day" aria-label="Event title" style="margin-top:8px">
-  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${calSel||todayYmd()}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date"></label><label class="muted">Starts at (optional)<input id="evStart" type="time"></label><label class="muted">Ends at (optional)<input id="evStop" type="time"></label></div>
-  <textarea id="evDetails" maxlength="1000" placeholder="Details (optional)" aria-label="Details" style="margin-top:8px"></textarea>
-  <div class="row" style="margin-top:10px"><button class="pri" data-act="calSave">Post event</button><button class="link" data-act="calCancel">Cancel</button></div>
-  <p class="muted" style="margin:8px 0 0">Parents in the class see it right away. They can’t change it.</p></div>`;
+  // calForm is true for a new event, or the id of the event being edited
+  const cl=T.classes,ed=typeof calForm=='string'?E.find(x=>x.id==calForm):null,v=k=>esc(ed&&ed[k]?String(ed[k]).slice(0,k.endsWith('_time')?5:undefined):'');
+  return`<div class="card" style="margin-top:14px"><h3>${ed?'Edit event':'New event'}</h3>
+  ${ed?(cl.length>1?`<p class="muted" style="margin:4px 0 0">${esc((cl.find(c=>c.id==ed.class_id)||{}).name||'')}</p>`:''):cl.length>1?`<label class="muted" for="evClass" style="display:block;margin-top:8px">Class</label><select id="evClass">${cl.map(c=>`<option value="${c.id}" ${c.id==cls?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
+  <input id="evTitle" maxlength="100" placeholder="What’s happening? e.g. Picture day" aria-label="Event title" value="${v('title')}" style="margin-top:8px">
+  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${ed?v('starts_on'):calSel||todayYmd()}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date" value="${v('ends_on')}"></label><label class="muted">Starts at (optional)<input id="evStart" type="time" value="${v('start_time')}"></label><label class="muted">Ends at (optional)<input id="evStop" type="time" value="${v('end_time')}"></label></div>
+  <textarea id="evDetails" maxlength="1000" placeholder="Details (optional)" aria-label="Details" style="margin-top:8px">${v('details')}</textarea>
+  <div class="row" style="margin-top:10px"><button class="pri" data-act="calSave">${ed?'Save changes':'Post event'}</button><button class="link" data-act="calCancel">Cancel</button></div>
+  <p class="muted" style="margin:8px 0 0">${ed?'Parents see the changes right away. If the date, time or title changes, they also get an update.':'Parents in the class see it right away. They can’t change it.'}</p></div>`;
 }
 function tCalendar(){
   if(!T.classes.length)return'<h1>Calendar</h1><div class="card muted" style="margin-top:14px">Create a class first, then you can add events here.</div>';
@@ -344,13 +345,13 @@ function pHome(){
   const n=K.upd.filter(unread).length,kid=id=>K.kids.find(k=>k.id==id);
   const ann=[...K.ann].sort((a,b)=>(b.pinned-a.pinned)||(new Date(b.created_at)-new Date(a.created_at)));
   const cl=id=>{const k=K.kids.find(x=>x.class_id==id);return k&&k.classes?k.classes:{name:'',teacher_name:''}};
-  const per=K.upd.filter(u=>u.student_id);
+  const per=K.upd.filter(u=>u.student_id||u.kind=='event');
   return`<h1>Hello, ${esc(P.display_name)}</h1>
   ${n?`<div class="banner" style="margin-top:12px"><div class="row"><strong>${n} new update${n==1?'':'s'}</strong><button class="sp" data-act="seen">Mark all as seen</button></div></div>`:''}
   ${!K.kids.length?`<div class="card" style="margin-top:14px"><h3>Join your child’s class</h3><p class="muted" style="margin:4px 0 0">Use the class code from your teacher. Go to the Join tab to enter it.</p><button class="pri" style="margin-top:10px" data-act="ptab" data-id="join">Join a class</button></div>`:''}
   ${K.kids.length?`<div class="sec"><h2>My children</h2>${K.kids.map(k=>`<div class="card"><div class="row"><div><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div><button class="pri sp" data-act="kid" data-id="${k.id}">See progress</button></div>${goalLine(k,K.wk[k.id])}</div>`).join('')}</div>`:''}
   <div class="sec"><h2>Announcements</h2>${trErr&&wantsTr()?`<p class="muted">${esc(trErr)}</p>`:''}${ann.length?ann.map(a=>annView(a,cl(a.class_id))).join(''):'<div class="card muted">No announcements yet.</div>'}</div>
-  <div class="sec"><h2>Updates about your child</h2>${per.length?`<div class="card"><ul>${per.map(u=>{const k=kid(u.student_id);return`<li class="${unread(u)?'unread':''}">${k?`<strong>${esc(k.first_name)}</strong>: `:''}${esc(u.text)} <span class="muted">· ${fmt(u.created_at)}</span></li>`}).join('')}</ul></div>`:'<div class="card muted">Nothing new yet. Scores, shared notes and mastered topics show up here.</div>'}</div>`;
+  <div class="sec"><h2>Latest updates</h2>${per.length?`<div class="card"><ul>${per.map(u=>{const k=kid(u.student_id);return`<li class="${unread(u)?'unread':''}">${k?`<strong>${esc(k.first_name)}</strong>: `:''}${esc(u.text)} <span class="muted">· ${fmt(u.created_at)}</span>${u.kind=='event'?' <button class="link" data-act="ptab" data-id="calendar">See calendar</button>':''}</li>`}).join('')}</ul></div>`:'<div class="card muted">Nothing new yet. Scores, shared notes, mastered topics and calendar events show up here.</div>'}</div>`;
 }
 function pChild(){
   const k=K.kids.find(x=>x.id==kidSel);
@@ -443,6 +444,7 @@ document.addEventListener('click',async e=>{
   if(a=='tcal'){tpage='calendar';calSel=null;calForm=false;window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='calNew'){calForm=true;return render()}
   if(a=='calCancel'){calForm=false;return render()}
+  if(a=='calEdit'){if(!E.find(x=>x.id==id))return render();calForm=id;window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='calSave'){
     const title=val('evTitle'),d=val('evDate'),end=val('evEnd'),st=val('evStart'),et=val('evStop'),det=($('evDetails')||{value:''}).value.trim();
     const clsId=val('evClass')||cls||(T.classes[0]&&T.classes[0].id);
@@ -451,11 +453,14 @@ document.addEventListener('click',async e=>{
     if(end&&(pDate(end)-pDate(d))/DAY>60){msg='Events can last up to 60 days.';return render()}
     if(et&&!st){msg='Add a start time, or leave both times empty.';return render()}
     if(st&&et&&(!end||end==d)&&et<=st){msg='The end time must be after the start time.';return render()}
+    const row={title:title.slice(0,100),details:det.slice(0,1000),starts_on:d,ends_on:end&&end!=d?end:null,start_time:st||null,end_time:et||null};
+    const editId=typeof calForm=='string'?calForm:null;
+    if(editId&&!E.find(x=>x.id==editId)){calForm=false;msg='That event was deleted, so it can’t be changed.';return render()}
     busy=true;
-    const r=await sb.from('class_events').insert({class_id:clsId,title:title.slice(0,100),details:det.slice(0,1000),starts_on:d,ends_on:end&&end!=d?end:null,start_time:st||null,end_time:et||null});
+    const r=editId?await sb.from('class_events').update(row).eq('id',editId):await sb.from('class_events').insert({class_id:clsId,...row});
     busy=false;
     if(r.error){msg=r.error.message;return render()}
-    calForm=false;calSel=d;calM=new Date(pDate(d).getFullYear(),pDate(d).getMonth(),1);info='Event posted. Parents in the class can see it now.';return load();
+    calForm=false;calSel=d;calM=new Date(pDate(d).getFullYear(),pDate(d).getMonth(),1);info=editId?'Changes saved. Parents see the new details now.':'Event posted. Parents in the class can see it now.';return load();
   }
   if(a=='delEv'){if(armed!='ev'+id){armed='ev'+id;return render()}armed=null;return run(sb.from('class_events').delete().eq('id',id),'Event deleted.')}
   if(a=='open'){cls=id;stu=null;ctab='students';tpage='classes';return load()}
