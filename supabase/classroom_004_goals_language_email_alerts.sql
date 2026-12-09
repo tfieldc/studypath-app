@@ -46,7 +46,7 @@ create trigger updates_queue_emails after insert on public.updates
 -- Every 15 minutes, ask the send-alerts function to email anything queued.
 -- The key in the header is the public (anon) key, which is safe to share.
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 select cron.schedule(
   'send-parent-email-alerts',
   '*/15 * * * *',
