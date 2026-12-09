@@ -419,41 +419,41 @@ const ICO={
   out:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   menu:'M4 6h16M4 12h16M4 18h16',x:'M6 6l12 12M18 6L6 18'};
 const svg=d=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+// Menu items: [key, label, icon, badge count, data-act, data-id]
+function menuItems(n){
+  if(P.role=='teacher')return{cur:tpage=='calendar'?'tcal':'classes',items:[
+    ['classes','My classes',ICO.kids,0,'back',''],['tcal','Calendar',ICO.cal,0,'tcal','']]};
+  return{cur:ptab=='child'?'kids':ptab,items:[
+    ['home','Announcements',ICO.home,n,'ptab','home'],['kids','My children',ICO.kids,0,'ptab','kids'],['calendar','Calendar',ICO.cal,0,'ptab','calendar'],['join','Join a class',ICO.join,0,'ptab','join'],['settings','Settings',ICO.set,0,'ptab','settings']]};
+}
 function sideView(n){
-  const cur=ptab=='child'?'kids':ptab,mob=phone.matches,open=mob?mobOpen:deskOpen;
-  const items=[['home','Announcements',ICO.home,n],['kids','My children',ICO.kids],['calendar','Calendar',ICO.cal],['join','Join a class',ICO.join],['settings','Settings',ICO.set]];
+  const{cur,items}=menuItems(n),mob=phone.matches,open=mob?mobOpen:deskOpen;
   return`<button class="it" data-act="side" aria-label="${open?'Close menu':'Open menu'}" aria-expanded="${open}" title="${open?'Close menu':'Open menu'}"><span class="ic">${svg(mob?ICO.x:ICO.menu)}</span></button>
   <div class="sbrand"><span class="logo" aria-hidden="true">S</span><span class="lbl">StudyPath <b>Classroom</b></span></div>
-  ${items.map(([k,l,ic,b])=>`<button class="it${cur==k?' on':''}" data-act="ptab" data-id="${k}"${cur==k?' aria-current="page"':''} title="${l}"><span class="ic">${svg(ic)}${b?`<span class="dotn badge" aria-label="${b} new">${b}</span>`:''}</span><span class="lbl">${l}</span></button>`).join('')}
+  ${items.map(([k,l,ic,b,act,id])=>`<button class="it${cur==k?' on':''}" data-act="${act}" data-id="${id}"${cur==k?' aria-current="page"':''} title="${l}"><span class="ic">${svg(ic)}${b?`<span class="dotn badge" aria-label="${b} new">${b}</span>`:''}</span><span class="lbl">${l}</span></button>`).join('')}
   <span class="gap"></span><button class="it" data-act="out" title="Sign out"><span class="ic">${svg(ICO.out)}</span><span class="lbl">Sign out</span></button>`;
 }
 
 /* ---------- Page ---------- */
 function render(){
   const out='<button class="link" data-act="out">Sign out</button>';
-  const par=!!(U&&P&&P.role=='parent');
-  document.body.classList.toggle('par',par);
-  $('side').hidden=!par;
-  if(!par){mobOpen=false;$('scrim').className='scrim'}
+  const signed=!!(U&&P);
+  document.body.classList.toggle('menu',signed);
+  $('side').hidden=!signed;
+  if(!signed){mobOpen=false;$('scrim').className='scrim';document.title='StudyPath Classroom'}
   if(!U){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">beta</span>';$('app').innerHTML=authView();return}
   if(!P){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span>'+out;$('app').innerHTML=(msg?`<p class="warn">${esc(msg)}</p>`:'')+'<div class="card muted">Loading your account…</div>';return}
-  let nav='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">'+(P.role=='teacher'?'teacher':'parent')+'</span><i class="nb"></i>',body;
-  if(P.role=='teacher'){
-    nav+=`<button class="${tpage=='classes'&&!cls?'on':''}" data-act="back">My classes</button><button class="${tpage=='calendar'?'on':''}" data-act="tcal">Calendar</button>`;
-    body=tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
-  }else{
-    const n=newCount(),side=$('side');
-    side.className='side'+(deskOpen?' open':'')+(mobOpen?' mob':'');
-    side.innerHTML=sideView(n);
-    $('scrim').className=mobOpen?'scrim show':'scrim';
-    // On a phone the top bar holds the ☰ button; on a computer it's hidden and the left menu takes over
-    nav=`<button class="ham" data-act="side" aria-label="Open menu" aria-expanded="${mobOpen}">${svg(ICO.menu)}</button><span class="brand">StudyPath <b>Classroom</b></span>${n?`<span class="dotn sp" style="background:var(--warn);color:#fff" aria-label="${n} new">${n}</span>`:''}`;
-    body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
-    $('nav').innerHTML=nav;
-    $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
-    return;
-  }
-  $('nav').innerHTML=nav+out;
+  let body;
+  if(P.role=='teacher')body=tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
+  else body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+  // Left menu (computer) or slide-in menu (phone), the same for teachers and parents
+  const n=P.role=='parent'?newCount():0,side=$('side');
+  side.className='side'+(deskOpen?' open':'')+(mobOpen?' mob':'');
+  side.innerHTML=sideView(n);
+  $('scrim').className=mobOpen?'scrim show':'scrim';
+  document.title=(n?`(${n}) `:'')+'StudyPath Classroom';
+  // On a phone the top bar holds the ☰ button; on a computer it's hidden and the left menu takes over
+  $('nav').innerHTML=`<button class="ham" data-act="side" aria-label="Open menu" aria-expanded="${mobOpen}">${svg(ICO.menu)}</button><span class="brand">StudyPath <b>Classroom</b></span>${n?`<span class="dotn sp" style="background:var(--warn);color:#fff" aria-label="${n} new">${n}</span>`:''}`;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
 }
 
@@ -492,8 +492,8 @@ document.addEventListener('click',async e=>{
     return render();
   }
   /* teacher */
-  if(a=='back'){cls=null;stu=null;tpage='classes';return load()}
-  if(a=='tcal'){tpage='calendar';calSel=null;calForm=false;window.scrollTo&&window.scrollTo(0,0);return render()}
+  if(a=='back'){cls=null;stu=null;tpage='classes';mobOpen=false;return load()}
+  if(a=='tcal'){tpage='calendar';mobOpen=false;calSel=null;calForm=false;window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='calNew'){calForm=true;return render()}
   if(a=='calCancel'){calForm=false;return render()}
   if(a=='calEdit'){if(!E.find(x=>x.id==id))return render();calForm=id;window.scrollTo&&window.scrollTo(0,0);return render()}

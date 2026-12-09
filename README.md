@@ -10,7 +10,9 @@ Live site: https://studypath-app.tristancaulfield8.workers.dev (hosted on Cloudf
 - **Scores and weighted grades**: types of work (e.g. Tests 50%) per subject; the app works out the grade so far.
 - **Notes**: private (teacher only) or shared with parents.
 - **Weekly goals**: e.g. "master 2 topics this week", with an optional focus. Counted Monday to Sunday.
-- **Parents** see announcements, updates, progress, grades, shared notes and goals. View only. Announcements are the first thing they see after signing in, with a "Show" filter per child. A menu of icons on the left opens with the ☰ button (on a phone it slides in from the left).
+- **Parents** see announcements, updates, progress, grades, shared notes and goals. View only. Announcements are the first thing they see after signing in, with a "Show" filter per child.
+- **Menu**: teachers and parents both get a menu of icons on the left that opens with the ☰ button (on a phone it slides in from the left).
+- **Add to Home Screen**: on a phone, the site can be added to the home screen and opens like an app with the StudyPath icon. The browser tab shows the number of new posts.
 - **Translated announcements**: parents pick a language in Settings; announcements are translated by Cloudflare's AI (free allowance, no data kept by the model).
 - **Email alerts** (opt-in): a short summary when something new is posted. Needs an email service before it sends (see below).
 

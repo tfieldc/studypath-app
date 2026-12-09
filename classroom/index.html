@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StudyPath Classroom</title>
+<meta name="description" content="Class announcements and progress from your child's teacher. One-way only: there is no messaging.">
+<meta name="theme-color" content="#4B3FA8">
+<link rel="icon" type="image/png" href="favicon.png">
+<!-- Lets parents "Add to Home Screen" so it opens like an app, with the StudyPath icon -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="StudyPath">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
 :root{--bg:#F1F0F8;--surface:#fff;--ink:#1D1B3A;--muted:#625F80;--line:#DDDAEE;--accent:#4B3FA8;--accent-ink:#fff;--none:#B8B5D0;--learn:#C98A0B;--master:#1F9D77;--warn:#B4472B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -52,7 +61,7 @@ svg text{fill:var(--muted);font:11px Figtree,sans-serif}
 .weights{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line)}
 .grade{border-color:var(--accent)}.grade .big{color:var(--accent);margin-top:4px}
 .parts{margin-top:10px}.parts li{gap:8px}
-.goal{margin-top:10px}.goal .bar{margin-top:8px}
+.goal{margin-top:10px}.goal .bar{margin-top:8px;height:8px;border-radius:4px;background:var(--none);overflow:hidden}.goal .bar i{display:block;height:100%;border-radius:4px}
 .trl{margin-top:8px;font-size:13px}
 /* Calendar */
 .cal{margin-top:14px;padding:14px 12px}
@@ -87,13 +96,13 @@ button.ico{border:0;background:none;font-size:24px;line-height:1;padding:4px 10p
 .logo{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:700 15px "Bricolage Grotesque",sans-serif}
 .side .gap{flex:1;min-height:12px}
 .scrim{display:none}
-body.par nav{display:none}
+body.menu nav{display:none}
 nav .ham{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;margin:0 4px 0 -10px;border:0;color:var(--ink)}
 .udot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none}
 .newpill{font-size:13px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:999px;padding:3px 10px}
 .forkid{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:6px;padding:2px 8px}
 @media (max-width:760px){
-  body.par nav{display:flex;flex-wrap:nowrap}
+  body.menu nav{display:flex;flex-wrap:nowrap}
   .side{position:fixed;left:0;top:0;bottom:0;height:auto;width:280px;transform:translateX(-100%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.18)}
   .side.open{width:280px}.side.mob{transform:none}.side .lbl{opacity:1}
   .scrim.show{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25}
