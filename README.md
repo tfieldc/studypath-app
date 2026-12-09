@@ -1,31 +1,29 @@
-# StudyPath
+# StudyPath Classroom
 
-A student progress tracker. A static web app (no build step) that talks to a Supabase database.
+A one-way communication and progress tool for teachers and families. Teachers post announcements ("blasts"), and parents see them on their main screen. There is no messaging of any kind.
 
-## What works
-- Sign up and sign in, subjects, topics with status, personal notes, scores, dashboard, weekly goal, activity feed.
-- Sharing: invite a parent or tutor by link. They see topics, status and scores for the subjects the student picks, never the notes.
-- Insights: topic mastery, weekly progress chart, score history per subject, areas needing attention.
-- Grades: weighted grade calculator with a target-grade planner. Saved on the device only.
+## How it works
+- **Teachers** create a class, add students (first name and last initial only), and share the class code with parents.
+- **Parents** sign up, enter the class code and their child's name, and the teacher approves the request. A personal family code can link a parent instantly.
+- **Parents** see announcements and updates about their child. They cannot reply or post anything.
 
-## Files
-- `index.html`: page shell and styles.
-- `app.js`: sign-in, data loading, subjects, sharing.
-- `features.js`: Insights and the grade calculator. It is loaded before `app.js`.
+## Status
+Built so far: sign-up as teacher or parent, classes, roster, class and family codes, approving parents, announcements, the parent home screen with unread updates.
 
-## Deploy on Netlify
-Link this repository in Netlify. Leave the build command empty and publish from the top folder. Every push to `main` then goes live automatically.
+Next: teachers posting scores and notes (the database already supports them), then polish, email notifications and translated announcements.
 
-In Supabase, set Authentication > URL Configuration > Site URL to your Netlify address.
+## Project layout
+- `classroom/`: the website (`index.html` and `app.js`, no build step). Netlify publishes this folder.
+- `supabase/classroom_schema.sql`: the full database setup, including security rules.
+- `netlify.toml`: tells Netlify to publish the `classroom` folder.
 
 ## Database
-The `supabase/` folder holds the database setup. Run in this order:
-1. `schema.sql`
-2. `migrations/001_harden_functions_and_private_notes.sql`
-3. `migrations/002_sharing_no_notes.sql`
-4. `migrations/003_grant_table_access.sql`
+Project `studypath-classroom-ca` on Supabase, hosted in Canada (`ca-central-1`). Run `supabase/classroom_schema.sql` in the SQL editor to recreate it.
 
-Then paste `tests/rls_tests.sql` into the SQL editor to check the security rules. See `RLS_CHECKLIST.md` before adding tables.
+In Supabase, set Authentication > URL Configuration > Site URL to the live address so confirmation emails link back to the app.
 
 ## Keys
-`SUPABASE_URL` and `SUPABASE_KEY` near the top of `app.js` are public by design. Never commit the service-role key, a database password, or a GitHub token.
+`SB_URL` and `SB_KEY` near the top of `classroom/app.js` are public by design. Never commit the service-role key, a database password, or a GitHub token.
+
+## Privacy by design
+Parents see only their own child. Teachers see only their own classes. Class codes can only be regenerated, not typed in. Only first name and last initial are stored for students.

@@ -1,0 +1,3 @@
+# Netlify serves the classroom app from this folder, so the site's main address shows it.
+[build]
+  publish = "classroom"
