@@ -34,14 +34,14 @@ async function loadTeacher(){
     sb.from('students').select('id,first_name,last_initial,family_code,guardian_links(id,parent_name)').eq('class_id',cls).order('first_name'),
     sb.from('join_requests').select('id,parent_name,child_first,child_initial,created_at').eq('class_id',cls).eq('status','pending').order('created_at'),
     sb.from('announcements').select('id,title,body,pinned,created_at').eq('class_id',cls).order('created_at',{ascending:false}),
-    sb.from('class_subjects').select('id,name,created_at,class_topics(id,name,created_at)').eq('class_id',cls).order('created_at')]);
+    sb.from('class_subjects').select('id,name,created_at,class_topics(id,name,created_at),grade_categories(id,name,weight,created_at)').eq('class_id',cls).order('created_at')]);
   const e=s.error||r.error||a.error||sj.error;if(e)msg=e.message;
   T.students=s.data||[];T.reqs=r.data||[];T.posts=a.data||[];
-  T.subjects=(sj.data||[]).map(x=>({...x,class_topics:[...x.class_topics].sort((m,n)=>new Date(m.created_at)-new Date(n.created_at))}));
+  T.subjects=(sj.data||[]).map(tidySubject);
   if(stu&&!T.students.find(x=>x.id==stu))stu=null;
   if(!stu){T.as=[];T.notes=[];T.prog={};return}
   const [as,no,pr]=await Promise.all([
-    sb.from('assessments').select('id,subject_id,title,score,max_score,taken_on,created_at').eq('student_id',stu).order('taken_on',{ascending:false}).order('created_at',{ascending:false}),
+    sb.from('assessments').select('id,subject_id,category_id,title,score,max_score,taken_on,created_at').eq('student_id',stu).order('taken_on',{ascending:false}).order('created_at',{ascending:false}),
     sb.from('notes').select('id,body,visibility,created_at').eq('student_id',stu).order('created_at',{ascending:false}),
     sb.from('topic_progress').select('topic_id,status,updated_at').eq('student_id',stu)]);
   const e2=as.error||no.error||pr.error;if(e2)msg=e2.message;
@@ -53,18 +53,50 @@ async function loadParent(){
     sb.from('announcements').select('id,class_id,title,body,pinned,created_at').order('created_at',{ascending:false}).limit(30),
     sb.from('updates').select('id,student_id,kind,text,created_at').order('created_at',{ascending:false}).limit(40),
     sb.from('join_requests').select('id,child_first,child_initial,status,created_at').order('created_at',{ascending:false}).limit(10),
-    sb.from('class_subjects').select('id,class_id,name,created_at,class_topics(id,name,created_at)').order('created_at'),
+    sb.from('class_subjects').select('id,class_id,name,created_at,class_topics(id,name,created_at),grade_categories(id,name,weight,created_at)').order('created_at'),
     sb.from('topic_progress').select('student_id,topic_id,status,updated_at'),
-    sb.from('assessments').select('id,student_id,subject_id,title,score,max_score,taken_on,created_at').order('taken_on',{ascending:false}),
+    sb.from('assessments').select('id,student_id,subject_id,category_id,title,score,max_score,taken_on,created_at').order('taken_on',{ascending:false}),
     sb.from('notes').select('id,student_id,body,created_at').order('created_at',{ascending:false})]);
   const e=k.error||a.error||u.error||r.error||sj.error||pr.error||as.error||no.error;if(e)msg=e.message;
   const prog={};(pr.data||[]).forEach(x=>{prog[x.student_id+'|'+x.topic_id]=x});
   K={kids:k.data||[],ann:a.data||[],upd:u.data||[],reqs:r.data||[],
-     subjects:(sj.data||[]).map(x=>({...x,class_topics:[...x.class_topics].sort((m,n)=>new Date(m.created_at)-new Date(n.created_at))})),
+     subjects:(sj.data||[]).map(tidySubject),
      prog,as:as.data||[],notes:no.data||[]};
   if(kidSel&&!K.kids.find(x=>x.id==kidSel)){kidSel=null;ptab='home'}
 }
 async function run(p,ok){busy=true;const r=await p;busy=false;msg=r&&r.error?r.error.message:'';info=r&&r.error?'':(ok||'');await load();return r}
+
+/* ---------- Weighted grades ---------- */
+const byCreated=(m,n)=>new Date(m.created_at)-new Date(n.created_at);
+const tidySubject=x=>({...x,class_topics:[...(x.class_topics||[])].sort(byCreated),grade_categories:[...(x.grade_categories||[])].sort(byCreated)});
+const r1=x=>Math.round(x*10)/10;
+const avgPct=l=>l.reduce((a,x)=>a+x.score/x.max_score*100,0)/l.length;
+// One subject's grade. With types of work set, each type's average counts by its weight.
+// Types with no scores yet are left out, and the rest are scaled to fill 100%.
+function subjectGrade(subj,scores){
+  const list=scores.filter(x=>x.subject_id==subj.id);
+  const cats=subj.grade_categories||[];
+  if(!list.length)return null;
+  if(!cats.length)return{weighted:false,grade:Math.round(avgPct(list)),count:list.length};
+  let tw=0,sum=0;
+  const parts=cats.map(c=>{const l=list.filter(x=>x.category_id==c.id),w=+c.weight;if(!l.length)return{name:c.name,weight:w,avg:null};const a=avgPct(l);tw+=w;sum+=a*w;return{name:c.name,weight:w,avg:a,count:l.length}});
+  const uncounted=list.filter(x=>!x.category_id||!cats.find(c=>c.id==x.category_id)).length;
+  const totalW=cats.reduce((a,c)=>a+ +c.weight,0);
+  return{weighted:true,grade:tw?Math.round(sum/tw):null,parts,uncounted,partial:tw<totalW,totalW};
+}
+function gradeCard(subj,scores,label){
+  const g=subjectGrade(subj,scores);if(!g)return'';
+  let h=`<div class="card grade"><div class="row"><div><div class="muted">${esc(label||subj.name)} grade so far</div><div class="big">${g.grade===null?'–':g.grade+'%'}</div></div></div>`;
+  if(!g.weighted)h+=`<p class="muted" style="margin:8px 0 0">Average of ${g.count} score${g.count==1?'':'s'}. Every score counts the same.</p>`;
+  else{
+    h+=`<ul class="parts">${g.parts.map(p=>`<li class="row"><span>${esc(p.name)}</span><span class="muted">counts ${r1(p.weight)}%</span><strong class="sp">${p.avg===null?'<span class="muted">no scores yet</span>':Math.round(p.avg)+'%'}</strong></li>`).join('')}</ul>`;
+    if(g.grade===null)h+=`<p class="muted" style="margin:8px 0 0">No scores have a type yet, so there’s no grade to show.</p>`;
+    else if(g.partial)h+=`<p class="muted" style="margin:8px 0 0">Based only on the types of work marked so far.</p>`;
+    if(g.uncounted)h+=`<p class="muted" style="margin:6px 0 0">${g.uncounted} score${g.uncounted==1?' has':'s have'} no type, so ${g.uncounted==1?'it isn’t':'they aren’t'} counted in this grade.</p>`;
+  }
+  return h+'</div>';
+}
+const catName=(subjects,id)=>{for(const s of subjects){const c=(s.grade_categories||[]).find(x=>x.id==id);if(c)return c.name}return''};
 
 /* ---------- Shared progress pieces ---------- */
 function subjectBar(topics,statusOf){
@@ -96,7 +128,7 @@ function attention(subjects,scores,progOf){
   return out;
 }
 function scoreGroups(subjects,scores){
-  const g=subjects.map(s=>({label:s.name,list:scores.filter(x=>x.subject_id==s.id)})).filter(x=>x.list.length);
+  const g=subjects.map(s=>({label:s.name,subj:s,list:scores.filter(x=>x.subject_id==s.id)})).filter(x=>x.list.length);
   const other=scores.filter(x=>!x.subject_id||!subjects.find(s=>s.id==x.subject_id));
   if(other.length)g.push({label:'Other scores',list:other});
   return g;
@@ -139,7 +171,15 @@ function tSubjects(){
   return`<div class="card"><h3>Add a subject</h3><p class="muted" style="margin:4px 0 0">Subjects and topics are shared by the whole class. You then mark each student’s progress on their own page.</p><div class="add"><input id="subjNew" placeholder="Subject, e.g. Math" aria-label="Subject name"><button class="pri" data-act="addSubj">Add</button></div></div>
   ${T.subjects.map(s=>`<div class="card"><div class="row"><h3>${esc(s.name)}</h3><span class="muted">${s.class_topics.length} topic${s.class_topics.length==1?'':'s'}</span><button class="link danger sp" data-act="delSubj" data-id="${s.id}">${armed=='sj'+s.id?'Tap again. Removes its topics and progress':'Delete subject'}</button></div>
   <ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row">${esc(t.name)}<button class="link danger sp" data-act="delTopic" data-id="${t.id}">${armed=='tp'+t.id?'Tap again to delete':'Delete'}</button></li>`).join('')}</ul>
-  <div class="add"><input id="tn-${s.id}" placeholder="New topic, e.g. Fractions" aria-label="New topic for ${esc(s.name)}"><button data-act="addTopic" data-id="${s.id}">Add topic</button></div></div>`).join('')||'<div class="card muted">No subjects yet. Add one above, like Math or Reading.</div>'}`;
+  <div class="add"><input id="tn-${s.id}" placeholder="New topic, e.g. Fractions" aria-label="New topic for ${esc(s.name)}"><button data-act="addTopic" data-id="${s.id}">Add topic</button></div>
+  ${weightsBox(s)}</div>`).join('')||'<div class="card muted">No subjects yet. Add one above, like Math or Reading.</div>'}`;
+}
+function weightsBox(s){
+  const cats=s.grade_categories,tot=cats.reduce((a,c)=>a+ +c.weight,0);
+  return`<div class="weights"><h3>How grades are counted</h3><p class="muted" style="margin:4px 0 8px">${cats.length?'Each score gets one of these types. The grade uses each type’s average, weighted by these amounts.':'Optional. Without types, the grade is a simple average of all scores. Add types like Tests 50%, Quizzes 30%, Homework 20%.'}</p>
+  ${cats.length?`<ul>${cats.map(c=>`<li class="row">${esc(c.name)}<span class="muted">${r1(+c.weight)}%</span><button class="link danger sp" data-act="delCat" data-id="${c.id}">${armed=='gc'+c.id?'Tap again. Its scores lose their type':'Delete'}</button></li>`).join('')}</ul>
+  <p class="${Math.abs(tot-100)<0.01?'muted':'warn'}" style="margin:6px 0 0;font-size:14px">${Math.abs(tot-100)<0.01?'Adds up to 100%.':`Adds up to ${r1(tot)}%. Grades are scaled to fit, but most teachers make it add up to 100%.`}</p>`:''}
+  <div class="add"><input id="gn-${s.id}" placeholder="Type of work, e.g. Tests" aria-label="Type of work for ${esc(s.name)}"><input id="gw-${s.id}" type="number" min="1" max="100" inputmode="decimal" placeholder="%" aria-label="Weight in percent" style="max-width:80px"><button data-act="addCat" data-id="${s.id}">Add</button></div></div>`;
 }
 function tStudent(){
   const s=T.students.find(x=>x.id==stu),statusOf=id=>T.prog[id]?T.prog[id].status:0;
@@ -149,9 +189,11 @@ function tStudent(){
   ${sj.class_topics.map(t=>`<div class="tp"><strong>${esc(t.name)}</strong><div class="seg" role="group" aria-label="${esc(t.name)} status">${LBL.map((l,i)=>`<button class="${statusOf(t.id)==i?'on':''}" data-act="tst" data-id="${t.id}" data-v="${i}">${l}</button>`).join('')}</div></div>`).join('')}</div>`).join('')+legend:`<div class="card muted">Add subjects and topics in the Subjects tab first.</div>`}</div>
   <div class="sec"><h2>Scores</h2><div class="card"><h3>Add a score</h3>
   <div class="scores"><input id="aT" placeholder="Test name" aria-label="Test name"><input id="aS" type="number" min="0" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="aM" type="number" min="1" inputmode="decimal" placeholder="Out of" aria-label="Out of"></div>
-  <select id="aSub" aria-label="Subject" style="margin-top:8px"><option value="">No subject</option>${T.subjects.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+  <label class="muted" for="aSub" style="display:block;margin-top:8px">Subject and type of work</label>
+  <select id="aSub"><option value="">No subject</option>${T.subjects.map(x=>x.grade_categories.length?x.grade_categories.map(c=>`<option value="${x.id}|${c.id}">${esc(x.name)} · ${esc(c.name)}</option>`).join('')+`<option value="${x.id}|">${esc(x.name)} · no type</option>`:`<option value="${x.id}|">${esc(x.name)}</option>`).join('')}</select>
   <button class="pri" style="margin-top:8px" data-act="addScore">Save score</button><p class="muted" style="margin:8px 0 0">Parents see scores right away.</p></div>
-  ${T.as.length?`<div class="card">${T.as.map(x=>`<div class="sc"><span>${esc(x.title)} <span class="muted">· ${esc(subjName(x.subject_id)||'No subject')} · ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score} <strong>${pct(x)}%</strong></span><button class="link danger" data-act="delScore" data-id="${x.id}">${armed=='as'+x.id?'Tap again':'Delete'}</button></div>`).join('')}</div>`:''}</div>
+  ${T.subjects.map(sj=>gradeCard(sj,T.as)).join('')}
+  ${T.as.length?`<div class="card">${T.as.map(x=>{const cn=catName(T.subjects,x.category_id);return`<div class="sc"><span>${esc(x.title)} <span class="muted">· ${esc(subjName(x.subject_id)||'No subject')}${cn?' · '+esc(cn):''} · ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score} <strong>${pct(x)}%</strong></span><button class="link danger" data-act="delScore" data-id="${x.id}">${armed=='as'+x.id?'Tap again':'Delete'}</button></div>`}).join('')}</div>`:''}</div>
   <div class="sec"><h2>Notes</h2><div class="card"><textarea id="nBody" placeholder="Write a note about ${esc(s.first_name)}" aria-label="Note">${esc(noteDraft)}</textarea>
   <div class="chips" style="margin-top:8px">${[['private','Only me'],['shared','Share with parents']].map(([k,l])=>`<button class="chip ${noteVis==k?'on':''}" aria-pressed="${noteVis==k}" data-act="nvis" data-id="${k}">${l}</button>`).join('')}</div>
   <button class="pri" style="margin-top:10px" data-act="addNote">Save note</button></div>
@@ -198,7 +240,7 @@ function pChild(){
   <div class="tiles" style="margin-top:14px"><div class="tile"><div class="big">${mastered}<span class="muted" style="font-size:16px">/${topics.length}</span></div><div class="muted">topics mastered</div></div><div class="tile"><div class="big">${avg===null?'–':avg+'%'}</div><div class="muted">average score</div></div><div class="tile"><div class="big">${scores.length}</div><div class="muted">scores posted</div></div></div>
   <div class="sec"><h2>Needs attention</h2><div class="card">${att.length?`<ul>${att.map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul>`:'<span class="muted">Nothing flagged right now.</span>'}</div></div>
   <div class="sec"><h2>Progress by subject</h2>${subjects.length?subjects.map(s=>`<div class="card"><h3>${esc(s.name)}</h3>${subjectBar(s.class_topics,statusOf)}${s.class_topics.length?`<ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row"><span class="dot s${statusOf(t.id)}"></span>${esc(t.name)}<span class="muted sp">${LBL[statusOf(t.id)]}</span></li>`).join('')}</ul>`:''}</div>`).join('')+legend:'<div class="card muted">The teacher hasn’t added subjects yet.</div>'}</div>
-  <div class="sec"><h2>Scores</h2>${groups.length?groups.map(g=>scoreChart(g.list,g.label)+`<div class="card" style="margin-top:-6px">${[...g.list].sort((x,y)=>x.taken_on<y.taken_on?1:-1).map(x=>`<div class="sc"><span>${esc(x.title)} <span class="muted">· ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score}</span><strong>${pct(x)}%</strong></div>`).join('')}</div>`).join(''):'<div class="card muted">No scores posted yet.</div>'}</div>
+  <div class="sec"><h2>Grades and scores</h2>${groups.length?groups.map(g=>(g.subj?gradeCard(g.subj,scores):'')+scoreChart(g.list,g.label)+`<div class="card" style="margin-top:-6px">${[...g.list].sort((x,y)=>x.taken_on<y.taken_on?1:-1).map(x=>{const cn=catName(subjects,x.category_id);return`<div class="sc"><span>${esc(x.title)} <span class="muted">${cn?'· '+esc(cn)+' ':''}· ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score}</span><strong>${pct(x)}%</strong></div>`}).join('')}</div>`).join(''):'<div class="card muted">No scores posted yet.</div>'}</div>
   <div class="sec"><h2>Notes from the teacher</h2>${notes.length?notes.map(n=>`<div class="card"><div class="muted">${fmt(n.created_at)}</div><p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p></div>`).join(''):'<div class="card muted">No shared notes yet.</div>'}</div>`;
 }
 function pJoin(){
@@ -232,7 +274,7 @@ function render(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||busy)return;
   const a=b.dataset.act,id=b.dataset.id;
-  if(!['delStu','unlink','delPost','newCode','delSubj','delTopic','delScore','delNote'].includes(a))armed=null;
+  if(!['delStu','unlink','delPost','newCode','delSubj','delTopic','delScore','delNote','delCat'].includes(a))armed=null;
   if(a!='copy'&&a!='copyLetter')copied='';
   if(a=='mode'){mode=mode=='in'?'up':'in';msg='';return render()}
   if(a=='role'){draft={n:val('an'),e:val('ae')};signRole=id;return render()}
@@ -281,10 +323,16 @@ document.addEventListener('click',async e=>{
   if(a=='delTopic'){if(armed!='tp'+id){armed='tp'+id;return render()}armed=null;return run(sb.from('class_topics').delete().eq('id',id))}
   if(a=='tst'){const v=+b.dataset.v;if(T.prog[id]&&T.prog[id].status==v)return render();return run(sb.rpc('set_topic_status',{p_student:stu,p_topic:id,p_status:v}),v==2?'Marked as mastered. Parents get an update.':'')}
   if(a=='addScore'){
-    const t=val('aT'),sc=parseFloat(val('aS')),mx=parseFloat(val('aM')),sj=val('aSub');
+    const t=val('aT'),sc=parseFloat(val('aS')),mx=parseFloat(val('aM')),[sj,cat]=val('aSub').split('|');
     if(!t||!isFinite(sc)||!isFinite(mx)||mx<=0||sc<0){msg='Enter a test name, a score and what it is out of.';return render()}
-    return run(sb.from('assessments').insert({student_id:stu,subject_id:sj||null,title:t,score:sc,max_score:mx}),'Score saved. Parents can see it now.');
+    return run(sb.from('assessments').insert({student_id:stu,subject_id:sj||null,category_id:(sj&&cat)||null,title:t,score:sc,max_score:mx}),'Score saved. Parents can see it now.');
   }
+  if(a=='addCat'){
+    const n=val('gn-'+id),w=parseFloat(val('gw-'+id));
+    if(!n||!isFinite(w)||w<=0||w>100){msg='Enter a type of work and how much it counts, from 1 to 100%.';return render()}
+    return run(sb.from('grade_categories').insert({subject_id:id,name:n,weight:w}));
+  }
+  if(a=='delCat'){if(armed!='gc'+id){armed='gc'+id;return render()}armed=null;return run(sb.from('grade_categories').delete().eq('id',id))}
   if(a=='delScore'){if(armed!='as'+id){armed='as'+id;return render()}armed=null;return run(sb.from('assessments').delete().eq('id',id))}
   if(a=='nvis'){noteDraft=($('nBody')||{value:''}).value;noteVis=id;return render()}
   if(a=='addNote'){
@@ -303,6 +351,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('keydown',e=>{
   if(e.key!='Enter')return;const id=e.target.id||'';
   if(id.indexOf('tn-')==0){const b=document.querySelector(`[data-act="addTopic"][data-id="${id.slice(3)}"]`);if(b)b.click();return}
+  if(id.indexOf('gw-')==0){const b=document.querySelector(`[data-act="addCat"][data-id="${id.slice(3)}"]`);if(b)b.click();return}
   const m={ap:'auth',cName:'addClass',sInit:'addStu',jInit:'join',fCode:'claim',subjNew:'addSubj',aM:'addScore'}[id];if(m){const b=document.querySelector(`[data-act="${m}"]`);if(b)b.click()}
 });
 (async()=>{
