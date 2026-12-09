@@ -1,0 +1,9 @@
+// Cloudflare settings: serve the classroom app as a static website.
+// Only the "classroom" folder is published, so database files are never public.
+{
+  "name": "studypath-app",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./classroom"
+  }
+}
