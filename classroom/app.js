@@ -111,12 +111,12 @@ function scoreChart(list,label){
   const trend=prev===null?'':last>prev?` · up ${last-prev} points`:last<prev?` · down ${prev-last} points`:' · same as last time';
   const X=i=>a.length==1?160:20+i/(a.length-1)*280,Y=p=>105-Math.max(0,Math.min(100,p))*0.9;
   let g=`<svg viewBox="0 0 320 128" width="100%" role="img" aria-label="${esc(label)} score history">`;
-  g+=`<line x1="0" x2="320" y1="${Y(65)}" y2="${Y(65)}" stroke="var(--muted)" stroke-dasharray="4 4" opacity=".6"/><text x="318" y="${Y(65)-4}" text-anchor="end">65%</text>`;
+  g+=`<line x1="0" x2="320" y1="${Y(65)}" y2="${Y(65)}" stroke="var(--muted)" stroke-dasharray="4 4" opacity=".6"/>`;
   if(a.length>1)g+=`<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${ps.map((p,i)=>X(i).toFixed(1)+','+Y(p).toFixed(1)).join(' ')}"/>`;
   ps.forEach((p,i)=>{g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="4" fill="${p<65?'var(--warn)':'var(--accent)'}"/>`;if(ps.length<=8)g+=`<text x="${X(i).toFixed(1)}" y="${(Y(p)-8).toFixed(1)}" text-anchor="middle">${p}%</text>`});
   g+=`<text x="${X(0).toFixed(1)}" y="124" text-anchor="${a.length==1?'middle':'start'}">${esc(fmtD(a[0].taken_on))}</text>`;
   if(a.length>1)g+=`<text x="${X(a.length-1).toFixed(1)}" y="124" text-anchor="end">${esc(fmtD(a[a.length-1].taken_on))}</text>`;
-  return`<div class="card"><div class="row"><h3>${esc(label)}</h3><span class="muted sp">Latest ${last}%${trend}</span></div>${g}</div>`;
+  return`<div class="card"><div class="row"><h3>${esc(label)}</h3><span class="muted sp">Latest ${last}%${trend}</span></div>${g}<p class="muted" style="margin:4px 0 0;font-size:13px">The dashed line marks 65%. Scores below it show in red.</p></div>`;
 }
 function attention(subjects,scores,progOf){
   const out=[],now=Date.now();
