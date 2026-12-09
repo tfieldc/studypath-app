@@ -1,29 +1,34 @@
 # StudyPath Classroom
 
-A one-way communication and progress tool for teachers and families. Teachers post announcements ("blasts"), and parents see them on their main screen. There is no messaging of any kind.
+A one-way communication and progress tool for teachers and families. Teachers post announcements ("blasts") and progress; parents see them. There is no messaging of any kind.
 
-## How it works
-- **Teachers** create a class, add students (first name and last initial only), and share the class code with parents.
-- **Parents** sign up, enter the class code and their child's name, and the teacher approves the request. A personal family code can link a parent instantly.
-- **Parents** see announcements and updates about their child. They cannot reply or post anything.
+Live site: https://studypath-app.tristancaulfield8.workers.dev (hosted on Cloudflare, updates automatically from this repository).
 
-## Status
-Built so far: sign-up as teacher or parent, classes, roster, class and family codes, approving parents, announcements, the parent home screen with unread updates.
-
-Next: teachers posting scores and notes (the database already supports them), then polish, email notifications and translated announcements.
+## What it does
+- **Teachers** create a class, add students (first name and last initial only), and share the class code. They approve each parent who asks to join.
+- **Subjects and topics**: mark each topic as Not started, Learning or Mastered for each student.
+- **Scores and weighted grades**: types of work (e.g. Tests 50%) per subject; the app works out the grade so far.
+- **Notes**: private (teacher only) or shared with parents.
+- **Weekly goals**: e.g. "master 2 topics this week", with an optional focus. Counted Monday to Sunday.
+- **Parents** see announcements, updates, progress, grades, shared notes and goals. View only.
+- **Translated announcements**: parents pick a language in Settings; announcements are translated by Cloudflare's AI (free allowance, no data kept by the model).
+- **Email alerts** (opt-in): a short summary when something new is posted. Needs an email service before it sends (see below).
 
 ## Project layout
-- `classroom/`: the website (`index.html` and `app.js`, no build step). Netlify publishes this folder.
-- `supabase/classroom_schema.sql`: the full database setup, including security rules.
-- `netlify.toml`: tells Netlify to publish the `classroom` folder.
+- `classroom/`: the website (`index.html`, `app.js`). No build step.
+- `worker/index.js`: small Cloudflare server that serves the website and answers `/api/translate`.
+- `wrangler.jsonc`: Cloudflare settings.
+- `supabase/`: database setup, in order: `classroom_schema.sql`, `classroom_002_subjects_progress.sql`, `classroom_003_weighted_grades.sql`, `classroom_004_goals_language_email_alerts.sql`.
+- `supabase/functions/send-alerts/`: the email sender (already deployed to Supabase).
+
+## Turning on email alerts
+Everything is in place except the email service:
+1. Buy a domain (about $15 a year) and create a free account at resend.com. Verify the domain there.
+2. In Supabase, open Edge Functions, then Secrets, and add `RESEND_API_KEY` (from Resend) and `ALERT_FROM` (for example `StudyPath <alerts@yourdomain.ca>`).
+3. That's it. Every 15 minutes the sender emails any queued updates. Until then it does nothing.
 
 ## Database
-Project `studypath-classroom-ca` on Supabase, hosted in Canada (`ca-central-1`). Run `supabase/classroom_schema.sql` in the SQL editor to recreate it.
-
-In Supabase, set Authentication > URL Configuration > Site URL to the live address so confirmation emails link back to the app.
+Project `studypath-classroom-ca` on Supabase, hosted in Canada (`ca-central-1`). Row-level security is on for every table.
 
 ## Keys
-`SB_URL` and `SB_KEY` near the top of `classroom/app.js` are public by design. Never commit the service-role key, a database password, or a GitHub token.
-
-## Privacy by design
-Parents see only their own child. Teachers see only their own classes. Class codes can only be regenerated, not typed in. Only first name and last initial are stored for students.
+The Supabase URL and publishable key in `classroom/app.js` and `wrangler.jsonc` are public by design. Never commit the service-role key, a database password, a Resend key, or a GitHub token.

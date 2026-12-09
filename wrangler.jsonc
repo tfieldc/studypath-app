@@ -1,9 +1,20 @@
-// Cloudflare settings: serve the classroom app as a static website.
-// Only the "classroom" folder is published, so database files are never public.
+// Cloudflare settings for StudyPath Classroom.
+// - The website is the "classroom" folder (database files stay private).
+// - worker/index.js answers /api/translate, which translates announcements with Cloudflare's free AI allowance.
 {
   "name": "studypath-app",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-07",
   "assets": {
-    "directory": "./classroom"
+    "directory": "./classroom",
+    "binding": "ASSETS"
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    // Public values (the same ones the website already uses). Used to check that a translation request comes from a signed-in user.
+    "SUPABASE_URL": "https://cfmievuuhtrxuythtnzu.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_IU1P5mx6pGcEFAjJHfBKcA_6XINljeZ"
   }
 }

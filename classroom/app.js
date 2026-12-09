@@ -10,15 +10,21 @@ const LBL=['Not started','Learning','Mastered'],DAY=864e5;
 const pct=a=>Math.round(a.score/a.max_score*100);
 let U=null,P=null,mode='in',signRole='parent',draft={n:'',e:''},msg='',info='',busy=false,armed=null,copied='';
 let cls=null,ctab='students',stu=null,ptab='home',kidSel=null,noteVis='private',noteDraft='';
-let T={classes:[],students:[],reqs:[],posts:[],subjects:[],as:[],notes:[],prog:{}};
-let K={kids:[],ann:[],upd:[],reqs:[],subjects:[],prog:{},as:[],notes:[]};
+let T={classes:[],students:[],reqs:[],posts:[],subjects:[],as:[],notes:[],prog:{},wk:{}};
+let K={kids:[],ann:[],upd:[],reqs:[],subjects:[],prog:{},as:[],notes:[],wk:{}};
+// Week starts Monday at midnight, local time
+const weekStart=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d};
+const countBy=(rows,k)=>{const m={};(rows||[]).forEach(r=>{m[r[k]]=(m[r[k]]||0)+1});return m};
+// Languages parents can choose for announcements (must match worker/index.js)
+const LANGS={fr:'Français (French)',es:'Español (Spanish)',ar:'العربية (Arabic)',ur:'اردو (Urdu)',ta:'தமிழ் (Tamil)',pa:'ਪੰਜਾਬੀ (Punjabi)',zh:'中文 (Chinese, simplified)',tl:'Tagalog (Filipino)',hi:'हिन्दी (Hindi)',fa:'فارسی (Persian)',pt:'Português (Portuguese)',gu:'ગુજરાતી (Gujarati)',bn:'বাংলা (Bengali)',so:'Soomaali (Somali)',ko:'한국어 (Korean)',vi:'Tiếng Việt (Vietnamese)',uk:'Українська (Ukrainian)',ru:'Русский (Russian)',pl:'Polski (Polish)',it:'Italiano (Italian)',tr:'Türkçe (Turkish)',ja:'日本語 (Japanese)',ps:'پښتو (Pashto)',am:'አማርኛ (Amharic)',ti:'ትግርኛ (Tigrinya)'};
+let TR={},trLang='',trBusy=false,trErr='',showOrig=new Set();
 const unread=x=>!!P&&new Date(x.created_at)>new Date(P.updates_seen_at);
 const sname=s=>esc(s.first_name)+' '+esc(s.last_initial);
 const joinUrl=()=>location.origin+location.pathname;
 
 async function load(){
   if(!U){P=null;return render()}
-  const p=await sb.from('profiles').select('display_name,role,updates_seen_at').eq('id',U.id).maybeSingle();
+  const p=await sb.from('profiles').select('display_name,role,updates_seen_at,language,email_alerts').eq('id',U.id).maybeSingle();
   if(p.error||!p.data){msg=p.error?p.error.message:'Your profile is still being set up. Refresh in a moment.';P=null;return render()}
   P=p.data;
   if(P.role=='teacher')await loadTeacher();else await loadParent();
@@ -30,13 +36,14 @@ async function loadTeacher(){
   T.classes=c.data||[];
   if(cls&&!T.classes.find(x=>x.id==cls))cls=null;
   if(!cls){T.students=[];T.reqs=[];T.posts=[];T.subjects=[];stu=null;return}
-  const [s,r,a,sj]=await Promise.all([
-    sb.from('students').select('id,first_name,last_initial,family_code,guardian_links(id,parent_name)').eq('class_id',cls).order('first_name'),
+  const [s,r,a,sj,wk]=await Promise.all([
+    sb.from('students').select('id,first_name,last_initial,family_code,weekly_goal,goal_focus,guardian_links(id,parent_name)').eq('class_id',cls).order('first_name'),
     sb.from('join_requests').select('id,parent_name,child_first,child_initial,created_at').eq('class_id',cls).eq('status','pending').order('created_at'),
     sb.from('announcements').select('id,title,body,pinned,created_at').eq('class_id',cls).order('created_at',{ascending:false}),
-    sb.from('class_subjects').select('id,name,created_at,class_topics(id,name,created_at),grade_categories(id,name,weight,created_at)').eq('class_id',cls).order('created_at')]);
-  const e=s.error||r.error||a.error||sj.error;if(e)msg=e.message;
-  T.students=s.data||[];T.reqs=r.data||[];T.posts=a.data||[];
+    sb.from('class_subjects').select('id,name,created_at,class_topics(id,name,created_at),grade_categories(id,name,weight,created_at)').eq('class_id',cls).order('created_at'),
+    sb.from('updates').select('student_id,created_at').eq('class_id',cls).eq('kind','progress').gte('created_at',weekStart().toISOString()).limit(1000)]);
+  const e=s.error||r.error||a.error||sj.error||wk.error;if(e)msg=e.message;
+  T.students=s.data||[];T.reqs=r.data||[];T.posts=a.data||[];T.wk=countBy(wk.data,'student_id');
   T.subjects=(sj.data||[]).map(tidySubject);
   if(stu&&!T.students.find(x=>x.id==stu))stu=null;
   if(!stu){T.as=[];T.notes=[];T.prog={};return}
@@ -48,21 +55,65 @@ async function loadTeacher(){
   T.as=as.data||[];T.notes=no.data||[];T.prog={};(pr.data||[]).forEach(x=>{T.prog[x.topic_id]=x});
 }
 async function loadParent(){
-  const [k,a,u,r,sj,pr,as,no]=await Promise.all([
-    sb.from('students').select('id,first_name,last_initial,class_id,classes(name,teacher_name)').order('first_name'),
+  const [k,a,u,r,sj,pr,as,no,wk]=await Promise.all([
+    sb.from('students').select('id,first_name,last_initial,class_id,weekly_goal,goal_focus,classes(name,teacher_name)').order('first_name'),
     sb.from('announcements').select('id,class_id,title,body,pinned,created_at').order('created_at',{ascending:false}).limit(30),
     sb.from('updates').select('id,student_id,kind,text,created_at').order('created_at',{ascending:false}).limit(40),
     sb.from('join_requests').select('id,child_first,child_initial,status,created_at').order('created_at',{ascending:false}).limit(10),
     sb.from('class_subjects').select('id,class_id,name,created_at,class_topics(id,name,created_at),grade_categories(id,name,weight,created_at)').order('created_at'),
     sb.from('topic_progress').select('student_id,topic_id,status,updated_at'),
     sb.from('assessments').select('id,student_id,subject_id,category_id,title,score,max_score,taken_on,created_at').order('taken_on',{ascending:false}),
-    sb.from('notes').select('id,student_id,body,created_at').order('created_at',{ascending:false})]);
-  const e=k.error||a.error||u.error||r.error||sj.error||pr.error||as.error||no.error;if(e)msg=e.message;
+    sb.from('notes').select('id,student_id,body,created_at').order('created_at',{ascending:false}),
+    sb.from('updates').select('student_id,created_at').eq('kind','progress').gte('created_at',weekStart().toISOString()).limit(1000)]);
+  const e=k.error||a.error||u.error||r.error||sj.error||pr.error||as.error||no.error||wk.error;if(e)msg=e.message;
   const prog={};(pr.data||[]).forEach(x=>{prog[x.student_id+'|'+x.topic_id]=x});
   K={kids:k.data||[],ann:a.data||[],upd:u.data||[],reqs:r.data||[],
      subjects:(sj.data||[]).map(tidySubject),
-     prog,as:as.data||[],notes:no.data||[]};
+     prog,as:as.data||[],notes:no.data||[],wk:countBy(wk.data,'student_id')};
   if(kidSel&&!K.kids.find(x=>x.id==kidSel)){kidSel=null;ptab='home'}
+  translateAnns();
+}
+
+/* ---------- Translated announcements ---------- */
+const trKey=l=>'sp-tr-'+l;
+const annSrc=a=>a.title+'\n'+(a.body||'');
+function trLoad(l){if(trLang==l)return;trLang=l;TR={};try{TR=JSON.parse(localStorage.getItem(trKey(l))||'{}')||{}}catch(e){TR={}}}
+function trSave(){try{localStorage.setItem(trKey(trLang),JSON.stringify(TR))}catch(e){}}
+const wantsTr=()=>!!P&&P.role=='parent'&&P.language&&P.language!='en'&&!!LANGS[P.language];
+async function translateAnns(){
+  if(!wantsTr()||trBusy)return;
+  trLoad(P.language);
+  const need=K.ann.filter(a=>!TR[a.id]||TR[a.id].src!==annSrc(a));
+  if(!need.length)return;
+  trBusy=true;trErr='';
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session)throw new Error('signed out');
+    for(let i=0;i<need.length;i+=10){
+      const batch=need.slice(i,i+10);
+      const res=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({lang:trLang,items:batch.map(a=>({id:a.id,title:a.title,body:a.body||''}))})});
+      if(!res.ok)throw new Error('translate '+res.status);
+      const out=await res.json();
+      (out.items||[]).forEach(t=>{const a=batch.find(x=>x.id==t.id);if(a)TR[a.id]={src:annSrc(a),t:t.title,b:t.body}});
+      trSave();
+    }
+  }catch(err){trErr='Translation isn’t available right now, so announcements are shown in English.'}
+  trBusy=false;
+  render();
+}
+// One announcement for a parent, translated when they chose a language
+function annView(a,c){
+  const tr=wantsTr()&&TR[a.id]&&TR[a.id].src===annSrc(a)?TR[a.id]:null,orig=!tr||showOrig.has(a.id);
+  const title=orig?a.title:tr.t,body=orig?a.body:tr.b;
+  const trLine=wantsTr()?(tr?`<div class="muted trl">${orig?'Showing the original English. ':'Translated by computer, so it may have small mistakes. '}<button class="link" data-act="trToggle" data-id="${a.id}">${orig?'Show translation':'Show original'}</button></div>`:(trBusy?'<div class="muted trl">Translating…</div>':'')):'';
+  return`<div class="card ${unread(a)?'unread':''}"><div class="row"><h3 dir="auto">${a.pinned?'📌 ':''}${esc(title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${body?`<p dir="auto" style="margin:8px 0;white-space:pre-wrap">${esc(body)}</p>`:''}<div class="muted">${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''}</div>${trLine}</div>`;
+}
+
+/* ---------- Weekly goals ---------- */
+function goalLine(s,done){
+  if(!s.weekly_goal)return'';
+  const d=Math.min(done||0,s.weekly_goal),met=(done||0)>=s.weekly_goal;
+  return`<div class="goal"><div class="row"><strong>This week’s goal</strong><span class="muted sp">${met?'Goal met 🎉':`${done||0} of ${s.weekly_goal} topic${s.weekly_goal==1?'':'s'} mastered`}</span></div><div class="bar"><i style="width:${d/s.weekly_goal*100}%;background:${met?'var(--master)':'var(--accent)'}"></i></div>${s.goal_focus?`<div class="muted" style="margin-top:6px">Focus: ${esc(s.goal_focus)}</div>`:''}</div>`;
 }
 async function run(p,ok){busy=true;const r=await p;busy=false;msg=r&&r.error?r.error.message:'';info=r&&r.error?'':(ok||'');await load();return r}
 
@@ -163,6 +214,7 @@ function tClass(){
 function tStudents(){
   return`<div class="card"><h3>Add a student</h3><p class="muted" style="margin:4px 0 0">First name and last initial only.</p><div class="add"><input id="sFirst" placeholder="First name" aria-label="First name"><input id="sInit" placeholder="Initial" maxlength="2" aria-label="Last initial" style="max-width:90px"><button class="pri" data-act="addStu">Add</button></div></div>
   ${T.students.map(s=>`<div class="card"><div class="row"><h3>${sname(s)}</h3><button class="pri sp" data-act="stu" data-id="${s.id}">Progress, scores and notes</button></div>
+  ${goalLine(s,T.wk[s.id])}
   <div class="muted" style="margin-top:8px">Family code <strong>${esc(s.family_code)}</strong> <button class="link" data-act="copy" data-id="${esc(s.family_code)}">${copied==s.family_code?'Copied!':'Copy'}</button> <button class="link" data-act="newFam" data-id="${s.id}">New code</button></div>
   <div style="margin-top:8px">${s.guardian_links.length?s.guardian_links.map(g=>`<div class="row"><span>${esc(g.parent_name)}</span><button class="link danger sp" data-act="unlink" data-id="${g.id}">${armed=='l'+g.id?'Tap again to remove':'Remove'}</button></div>`).join(''):'<span class="muted">No parents linked yet.</span>'}</div>
   <div style="margin-top:8px"><button class="link danger" data-act="delStu" data-id="${s.id}">${armed=='s'+s.id?'Tap again to delete this student and all their records':'Delete student'}</button></div></div>`).join('')||'<div class="card muted">No students yet.</div>'}`;
@@ -185,6 +237,9 @@ function tStudent(){
   const s=T.students.find(x=>x.id==stu),statusOf=id=>T.prog[id]?T.prog[id].status:0;
   const subjName=id=>{const x=T.subjects.find(y=>y.id==id);return x?x.name:''};
   return`<button class="link" data-act="backStu">← Back to students</button><h1 style="margin-top:6px">${sname(s)}</h1>
+  <div class="card" style="margin-top:14px"><h3>Weekly goal</h3>${goalLine(s,T.wk[s.id])||'<p class="muted" style="margin:4px 0 0">No goal set. A goal counts topics you mark as Mastered from Monday to Sunday.</p>'}
+  <div class="add"><input id="gGoal" type="number" min="1" max="20" inputmode="numeric" placeholder="Topics" value="${s.weekly_goal||''}" aria-label="Topics to master this week" style="max-width:100px"><input id="gFocus" maxlength="140" placeholder="Focus (optional), e.g. Practise times tables" value="${esc(s.goal_focus||'')}" aria-label="Focus for the week"></div>
+  <div class="row" style="margin-top:8px"><button class="pri" data-act="saveGoal">Save goal</button>${s.weekly_goal?'<button class="link danger" data-act="clearGoal">Remove goal</button>':''}</div><p class="muted" style="margin:8px 0 0">Parents see the goal and progress on their child’s page.</p></div>
   <div class="sec"><h2>Progress</h2>${T.subjects.length?T.subjects.map(sj=>`<div class="card"><div class="row"><h3>${esc(sj.name)}</h3></div>${subjectBar(sj.class_topics,statusOf)}
   ${sj.class_topics.map(t=>`<div class="tp"><strong>${esc(t.name)}</strong><div class="seg" role="group" aria-label="${esc(t.name)} status">${LBL.map((l,i)=>`<button class="${statusOf(t.id)==i?'on':''}" data-act="tst" data-id="${t.id}" data-v="${i}">${l}</button>`).join('')}</div></div>`).join('')}</div>`).join('')+legend:`<div class="card muted">Add subjects and topics in the Subjects tab first.</div>`}</div>
   <div class="sec"><h2>Scores</h2><div class="card"><h3>Add a score</h3>
@@ -224,8 +279,8 @@ function pHome(){
   return`<h1>Hello, ${esc(P.display_name)}</h1>
   ${n?`<div class="banner" style="margin-top:12px"><div class="row"><strong>${n} new update${n==1?'':'s'}</strong><button class="sp" data-act="seen">Mark all as seen</button></div></div>`:''}
   ${!K.kids.length?`<div class="card" style="margin-top:14px"><h3>Join your child’s class</h3><p class="muted" style="margin:4px 0 0">Use the class code from your teacher. Go to the Join tab to enter it.</p><button class="pri" style="margin-top:10px" data-act="ptab" data-id="join">Join a class</button></div>`:''}
-  ${K.kids.length?`<div class="sec"><h2>My children</h2>${K.kids.map(k=>`<div class="card"><div class="row"><div><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div><button class="pri sp" data-act="kid" data-id="${k.id}">See progress</button></div></div>`).join('')}</div>`:''}
-  <div class="sec"><h2>Announcements</h2>${ann.length?ann.map(a=>{const c=cl(a.class_id);return`<div class="card ${unread(a)?'unread':''}"><div class="row"><h3>${a.pinned?'📌 ':''}${esc(a.title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${a.body?`<p style="margin:8px 0;white-space:pre-wrap">${esc(a.body)}</p>`:''}<div class="muted">${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''}</div></div>`}).join(''):'<div class="card muted">No announcements yet.</div>'}</div>
+  ${K.kids.length?`<div class="sec"><h2>My children</h2>${K.kids.map(k=>`<div class="card"><div class="row"><div><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div><button class="pri sp" data-act="kid" data-id="${k.id}">See progress</button></div>${goalLine(k,K.wk[k.id])}</div>`).join('')}</div>`:''}
+  <div class="sec"><h2>Announcements</h2>${trErr&&wantsTr()?`<p class="muted">${esc(trErr)}</p>`:''}${ann.length?ann.map(a=>annView(a,cl(a.class_id))).join(''):'<div class="card muted">No announcements yet.</div>'}</div>
   <div class="sec"><h2>Updates about your child</h2>${per.length?`<div class="card"><ul>${per.map(u=>{const k=kid(u.student_id);return`<li class="${unread(u)?'unread':''}">${k?`<strong>${esc(k.first_name)}</strong>: `:''}${esc(u.text)} <span class="muted">· ${fmt(u.created_at)}</span></li>`}).join('')}</ul></div>`:'<div class="card muted">Nothing new yet. Scores, shared notes and mastered topics show up here.</div>'}</div>`;
 }
 function pChild(){
@@ -237,6 +292,7 @@ function pChild(){
   const avg=scores.length?Math.round(scores.reduce((a,x)=>a+pct(x),0)/scores.length):null;
   const att=attention(subjects,scores,progOf),groups=scoreGroups(subjects,scores);
   return`<button class="link" data-act="ptab" data-id="home">← Home</button><h1 style="margin-top:6px">${sname(k)}</h1><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
+  ${k.weekly_goal?`<div class="card" style="margin-top:14px">${goalLine(k,K.wk[k.id])}</div>`:''}
   <div class="tiles" style="margin-top:14px"><div class="tile"><div class="big">${mastered}<span class="muted" style="font-size:16px">/${topics.length}</span></div><div class="muted">topics mastered</div></div><div class="tile"><div class="big">${avg===null?'–':avg+'%'}</div><div class="muted">average score</div></div><div class="tile"><div class="big">${scores.length}</div><div class="muted">scores posted</div></div></div>
   <div class="sec"><h2>Needs attention</h2><div class="card">${att.length?`<ul>${att.map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul>`:'<span class="muted">Nothing flagged right now.</span>'}</div></div>
   <div class="sec"><h2>Progress by subject</h2>${subjects.length?subjects.map(s=>`<div class="card"><h3>${esc(s.name)}</h3>${subjectBar(s.class_topics,statusOf)}${s.class_topics.length?`<ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row"><span class="dot s${statusOf(t.id)}"></span>${esc(t.name)}<span class="muted sp">${LBL[statusOf(t.id)]}</span></li>`).join('')}</ul>`:''}</div>`).join('')+legend:'<div class="card muted">The teacher hasn’t added subjects yet.</div>'}</div>
@@ -253,6 +309,17 @@ function pJoin(){
   ${K.reqs.length?`<div class="sec"><h2>My requests</h2><div class="card"><ul>${K.reqs.map(r=>`<li>${esc(r.child_first)} ${esc(r.child_initial)} <span class="tag ${r.status=='approved'?'on':''}">${st[r.status]||r.status}</span></li>`).join('')}</ul></div></div>`:''}`;
 }
 
+function pSettings(){
+  return`<h1>Settings</h1>
+  <div class="card" style="margin-top:14px"><h3>Language for announcements</h3><p class="muted" style="margin:4px 0 8px">Teacher announcements are translated into this language for you automatically.</p>
+  <select id="setLang" aria-label="Language for announcements"><option value="en">English (no translation)</option>${Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${P.language==k?'selected':''}>${esc(v)}</option>`).join('')}</select>
+  <button class="pri" style="margin-top:10px" data-act="saveLang">Save language</button></div>
+  <div class="card"><h3>Email alerts</h3>
+  <label class="check"><input id="setEmail" type="checkbox" ${P.email_alerts?'checked':''}> Email me when the teacher posts an announcement or something new about my child</label>
+  <p class="muted" style="margin:0 0 10px">You get a short summary, up to every 15 minutes. Emails say what’s new, not the scores or notes themselves. Turn this off any time.</p>
+  <button class="pri" data-act="saveEmail">Save</button></div>`;
+}
+
 /* ---------- Page ---------- */
 function render(){
   const out='<button class="link" data-act="out">Sign out</button>';
@@ -264,8 +331,8 @@ function render(){
     body=cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
   }else{
     const n=K.upd.filter(unread).length;
-    nav+=`<button class="${ptab!='join'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button>`;
-    body=ptab=='join'?pJoin():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+    nav+=`<button class="${ptab=='home'||ptab=='child'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button><button class="${ptab=='settings'?'on':''}" data-act="ptab" data-id="settings">Settings</button>`;
+    body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
   }
   $('nav').innerHTML=nav+out;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
@@ -288,7 +355,8 @@ document.addEventListener('click',async e=>{
     if(!r.error&&r.data.session){U=r.data.user;draft={n:'',e:''};return load()}
     return render();
   }
-  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';msg='';info='';return load()}
+  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';msg='';info='';TR={};trLang='';trErr='';showOrig=new Set();return load()}
+  if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
   msg='';info='';
   if(a=='copy'||a=='copyLetter'){
     const c=T.classes.find(x=>x.id==cls);
@@ -341,6 +409,21 @@ document.addEventListener('click',async e=>{
     return run(sb.from('notes').insert({student_id:stu,body,visibility:vis}),vis=='shared'?'Note saved and shared with parents.':'Private note saved. Only you can see it.');
   }
   if(a=='delNote'){if(armed!='nt'+id){armed='nt'+id;return render()}armed=null;return run(sb.from('notes').delete().eq('id',id))}
+  if(a=='saveGoal'){
+    const g=Number(val('gGoal')),f=val('gFocus');
+    if(!Number.isInteger(g)||g<1||g>20){msg='Enter a goal from 1 to 20 topics.';return render()}
+    return run(sb.from('students').update({weekly_goal:g,goal_focus:f.slice(0,140)}).eq('id',stu),'Goal saved. Parents can see it now.');
+  }
+  if(a=='clearGoal')return run(sb.from('students').update({weekly_goal:null,goal_focus:''}).eq('id',stu),'Goal removed.');
+  if(a=='saveLang'){
+    const l=val('setLang');if(l!='en'&&!LANGS[l]){msg='Pick a language from the list.';return render()}
+    showOrig=new Set();trErr='';
+    return run(sb.from('profiles').update({language:l}).eq('id',U.id),l=='en'?'Announcements will show in English.':'Saved. Announcements will be translated for you.');
+  }
+  if(a=='saveEmail'){
+    const on=!!($('setEmail')||{}).checked;
+    return run(sb.from('profiles').update({email_alerts:on}).eq('id',U.id),on?'Email alerts are on.':'Email alerts are off.');
+  }
   /* parent */
   if(a=='ptab'){ptab=id;kidSel=null;return render()}
   if(a=='kid'){kidSel=id;ptab='child';window.scrollTo&&window.scrollTo(0,0);return render()}
