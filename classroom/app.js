@@ -10,6 +10,9 @@ const LBL=['Not started','Learning','Mastered'],DAY=864e5;
 const pct=a=>Math.round(a.score/a.max_score*100);
 let U=null,P=null,mode='in',signRole='parent',draft={n:'',e:''},msg='',info='',busy=false,armed=null,copied='';
 let cls=null,ctab='students',stu=null,ptab='home',kidSel=null,noteVis='private',noteDraft='';
+// Parent menu: deskOpen = labels showing on a computer (remembered), mobOpen = slide-in menu open on a phone
+const phone=window.matchMedia('(max-width:760px)');
+let homeKid=null,mobOpen=false,deskOpen=false;try{deskOpen=localStorage.getItem('sp-side')=='1'}catch(e){}
 let T={classes:[],students:[],reqs:[],posts:[],subjects:[],as:[],notes:[],prog:{},wk:{}};
 let K={kids:[],ann:[],upd:[],reqs:[],subjects:[],prog:{},as:[],notes:[],wk:{}};
 // Week starts Monday at midnight, local time
@@ -60,7 +63,7 @@ async function loadParent(){
   const [k,a,u,r,sj,pr,as,no,wk,ev]=await Promise.all([
     sb.from('students').select('id,first_name,last_initial,class_id,weekly_goal,goal_focus,classes(name,teacher_name)').order('first_name'),
     sb.from('announcements').select('id,class_id,title,body,pinned,created_at').order('created_at',{ascending:false}).limit(30),
-    sb.from('updates').select('id,student_id,kind,text,created_at').order('created_at',{ascending:false}).limit(40),
+    sb.from('updates').select('id,class_id,student_id,kind,text,created_at').order('created_at',{ascending:false}).limit(40),
     sb.from('join_requests').select('id,child_first,child_initial,status,created_at').order('created_at',{ascending:false}).limit(10),
     sb.from('class_subjects').select('id,class_id,name,created_at,class_topics(id,name,created_at),grade_categories(id,name,weight,created_at)').order('created_at'),
     sb.from('topic_progress').select('student_id,topic_id,status,updated_at'),
@@ -75,6 +78,7 @@ async function loadParent(){
      subjects:(sj.data||[]).map(tidySubject),
      prog,as:as.data||[],notes:no.data||[],wk:countBy(wk.data,'student_id')};
   if(kidSel&&!K.kids.find(x=>x.id==kidSel)){kidSel=null;ptab='home'}
+  if(homeKid&&!K.kids.find(x=>x.id==homeKid))homeKid=null;
   translateAnns();
 }
 
@@ -106,11 +110,12 @@ async function translateAnns(){
   render();
 }
 // One announcement for a parent, translated when they chose a language
-function annView(a,c){
+function annView(a,c,forKid){
   const tr=wantsTr()&&TR[a.id]&&TR[a.id].src===annSrc(a)?TR[a.id]:null,orig=!tr||showOrig.has(a.id);
   const title=orig?a.title:tr.t,body=orig?a.body:tr.b;
   const trLine=wantsTr()?(tr?`<div class="muted trl">${orig?'Showing the original English. ':'Translated by computer, so it may have small mistakes. '}<button class="link" data-act="trToggle" data-id="${a.id}">${orig?'Show translation':'Show original'}</button></div>`:(trBusy?'<div class="muted trl">Translating…</div>':'')):'';
-  return`<div class="card ${unread(a)?'unread':''}"><div class="row"><h3 dir="auto">${a.pinned?'📌 ':''}${esc(title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${body?`<p dir="auto" style="margin:8px 0;white-space:pre-wrap">${esc(body)}</p>`:''}<div class="muted">${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''}</div>${trLine}</div>`;
+  const u=unread(a);
+  return`<div class="card ${u?'unread':''}"><div class="row">${u?'<span class="udot" role="img" aria-label="New"></span>':''}<h3 dir="auto">${a.pinned?'📌 ':''}${esc(title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${body?`<p dir="auto" style="margin:8px 0;white-space:pre-wrap">${esc(body)}</p>`:''}<div class="muted">${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''}</div>${forKid?`<span class="forkid">For ${esc(forKid)}</span>`:''}${trLine}</div>`;
 }
 
 /* ---------- Weekly goals ---------- */
@@ -341,17 +346,31 @@ function tPosts(){
 }
 
 /* ---------- Parent ---------- */
+// Everything shown on the parent home screen (announcements first, then updates), for one child or all
+function homeItems(){
+  const fk=homeKid?K.kids.find(k=>k.id==homeKid):null;
+  const ann=[...K.ann].filter(a=>!fk||a.class_id==fk.class_id).sort((a,b)=>(b.pinned-a.pinned)||(new Date(b.created_at)-new Date(a.created_at)));
+  const per=K.upd.filter(u=>u.student_id||u.kind=='event').filter(u=>!fk||(u.student_id?u.student_id==fk.id:u.class_id==fk.class_id));
+  return{fk,ann,per};
+}
+const newCount=()=>K.ann.filter(unread).length+K.upd.filter(u=>(u.student_id||u.kind=='event')&&unread(u)).length;
 function pHome(){
-  const n=K.upd.filter(unread).length,kid=id=>K.kids.find(k=>k.id==id);
-  const ann=[...K.ann].sort((a,b)=>(b.pinned-a.pinned)||(new Date(b.created_at)-new Date(a.created_at)));
+  const{fk,ann,per}=homeItems(),n=ann.filter(unread).length+per.filter(unread).length,kid=id=>K.kids.find(k=>k.id==id);
   const cl=id=>{const k=K.kids.find(x=>x.class_id==id);return k&&k.classes?k.classes:{name:'',teacher_name:''}};
-  const per=K.upd.filter(u=>u.student_id||u.kind=='event');
-  return`<h1>Hello, ${esc(P.display_name)}</h1>
-  ${n?`<div class="banner" style="margin-top:12px"><div class="row"><strong>${n} new update${n==1?'':'s'}</strong><button class="sp" data-act="seen">Mark all as seen</button></div></div>`:''}
-  ${!K.kids.length?`<div class="card" style="margin-top:14px"><h3>Join your child’s class</h3><p class="muted" style="margin:4px 0 0">Use the class code from your teacher. Go to the Join tab to enter it.</p><button class="pri" style="margin-top:10px" data-act="ptab" data-id="join">Join a class</button></div>`:''}
-  ${K.kids.length?`<div class="sec"><h2>My children</h2>${K.kids.map(k=>`<div class="card"><div class="row"><div><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div><button class="pri sp" data-act="kid" data-id="${k.id}">See progress</button></div>${goalLine(k,K.wk[k.id])}</div>`).join('')}</div>`:''}
-  <div class="sec"><h2>Announcements</h2>${trErr&&wantsTr()?`<p class="muted">${esc(trErr)}</p>`:''}${ann.length?ann.map(a=>annView(a,cl(a.class_id))).join(''):'<div class="card muted">No announcements yet.</div>'}</div>
+  const many=K.kids.length>1;
+  // Which of the parent's children an announcement is for (only worth showing with more than one child)
+  const forKid=a=>many?K.kids.filter(k=>k.class_id==a.class_id).map(k=>k.first_name+' '+k.last_initial).join(' and '):'';
+  return`<p class="muted" style="margin:0 0 4px">Hello, ${esc(P.display_name)}</p>
+  <div class="row"><h1>Announcements</h1>${n?`<span class="newpill">${n} new</span><button class="sp" data-act="seen">Mark all as seen</button>`:''}</div>
+  ${many?`<div class="chips" role="group" aria-label="Show announcements for" style="margin-top:14px;align-items:center"><span class="muted">Show:</span>${[{id:'all',l:'All'}].concat(K.kids.map(k=>({id:k.id,l:k.first_name+' '+k.last_initial}))).map(c=>{const on=c.id=='all'?!fk:fk&&fk.id==c.id;return`<button class="chip ${on?'on':''}" aria-pressed="${!!on}" data-act="hkid" data-id="${c.id}">${esc(c.l)}</button>`}).join('')}</div>`:''}
+  ${!K.kids.length?`<div class="card" style="margin-top:14px"><h3>Join your child’s class</h3><p class="muted" style="margin:4px 0 0">Use the class code from your teacher.</p><button class="pri" style="margin-top:10px" data-act="ptab" data-id="join">Join a class</button></div>`:''}
+  <div style="margin-top:16px">${trErr&&wantsTr()?`<p class="muted">${esc(trErr)}</p>`:''}${ann.length?ann.map(a=>annView(a,cl(a.class_id),forKid(a))).join(''):`<div class="card muted">${fk?'No announcements for '+esc(fk.first_name)+'’s class yet.':'No announcements yet.'}</div>`}</div>
   <div class="sec"><h2>Latest updates</h2>${per.length?`<div class="card"><ul>${per.map(u=>{const k=kid(u.student_id);return`<li class="${unread(u)?'unread':''}">${k?`<strong>${esc(k.first_name)}</strong>: `:''}${esc(u.text)} <span class="muted">· ${fmt(u.created_at)}</span>${u.kind=='event'?' <button class="link" data-act="ptab" data-id="calendar">See calendar</button>':''}</li>`}).join('')}</ul></div>`:'<div class="card muted">Nothing new yet. Scores, shared notes, mastered topics and calendar events show up here.</div>'}</div>`;
+}
+function pKids(){
+  return`<h1>My children</h1><p class="muted" style="margin:6px 0 16px">Pick a child to see their progress, grades and notes from the teacher. View only.</p>
+  ${K.kids.length?K.kids.map(k=>`<div class="card"><div class="row"><div><h3>${sname(k)}</h3><div class="muted">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''}</div></div><button class="pri sp" data-act="kid" data-id="${k.id}">See progress</button></div>${goalLine(k,K.wk[k.id])}</div>`).join(''):'<div class="card muted">No children linked yet. Join your child’s class first.</div>'}
+  <button style="margin-top:4px" data-act="ptab" data-id="join">Join another class</button>`;
 }
 function pChild(){
   const k=K.kids.find(x=>x.id==kidSel);
@@ -361,7 +380,7 @@ function pChild(){
   const topics=subjects.flatMap(s=>s.class_topics),mastered=topics.filter(t=>statusOf(t.id)==2).length;
   const avg=scores.length?Math.round(scores.reduce((a,x)=>a+pct(x),0)/scores.length):null;
   const att=attention(subjects,scores,progOf),groups=scoreGroups(subjects,scores);
-  return`<button class="link" data-act="ptab" data-id="home">← Home</button><h1 style="margin-top:6px">${sname(k)}</h1><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
+  return`<button class="link" data-act="ptab" data-id="kids">← My children</button><h1 style="margin-top:6px">${sname(k)}</h1><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
   ${k.weekly_goal?`<div class="card" style="margin-top:14px">${goalLine(k,K.wk[k.id])}</div>`:''}
   <div class="tiles" style="margin-top:14px"><div class="tile"><div class="big">${mastered}<span class="muted" style="font-size:16px">/${topics.length}</span></div><div class="muted">topics mastered</div></div><div class="tile"><div class="big">${avg===null?'–':avg+'%'}</div><div class="muted">average score</div></div><div class="tile"><div class="big">${scores.length}</div><div class="muted">scores posted</div></div></div>
   <div class="sec"><h2>Needs attention</h2><div class="card">${att.length?`<ul>${att.map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul>`:'<span class="muted">Nothing flagged right now.</span>'}</div></div>
@@ -390,9 +409,32 @@ function pSettings(){
   <button class="pri" data-act="saveEmail">Save</button></div>`;
 }
 
+/* ---------- Parent menu ---------- */
+const ICO={
+  home:'M3 11l18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6',
+  kids:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  cal:'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+  join:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  set:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
+  out:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  menu:'M4 6h16M4 12h16M4 18h16',x:'M6 6l12 12M18 6L6 18'};
+const svg=d=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+function sideView(n){
+  const cur=ptab=='child'?'kids':ptab,mob=phone.matches,open=mob?mobOpen:deskOpen;
+  const items=[['home','Announcements',ICO.home,n],['kids','My children',ICO.kids],['calendar','Calendar',ICO.cal],['join','Join a class',ICO.join],['settings','Settings',ICO.set]];
+  return`<button class="it" data-act="side" aria-label="${open?'Close menu':'Open menu'}" aria-expanded="${open}" title="${open?'Close menu':'Open menu'}"><span class="ic">${svg(mob?ICO.x:ICO.menu)}</span></button>
+  <div class="sbrand"><span class="logo" aria-hidden="true">S</span><span class="lbl">StudyPath <b>Classroom</b></span></div>
+  ${items.map(([k,l,ic,b])=>`<button class="it${cur==k?' on':''}" data-act="ptab" data-id="${k}"${cur==k?' aria-current="page"':''} title="${l}"><span class="ic">${svg(ic)}${b?`<span class="dotn badge" aria-label="${b} new">${b}</span>`:''}</span><span class="lbl">${l}</span></button>`).join('')}
+  <span class="gap"></span><button class="it" data-act="out" title="Sign out"><span class="ic">${svg(ICO.out)}</span><span class="lbl">Sign out</span></button>`;
+}
+
 /* ---------- Page ---------- */
 function render(){
   const out='<button class="link" data-act="out">Sign out</button>';
+  const par=!!(U&&P&&P.role=='parent');
+  document.body.classList.toggle('par',par);
+  $('side').hidden=!par;
+  if(!par){mobOpen=false;$('scrim').className='scrim'}
   if(!U){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">beta</span>';$('app').innerHTML=authView();return}
   if(!P){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span>'+out;$('app').innerHTML=(msg?`<p class="warn">${esc(msg)}</p>`:'')+'<div class="card muted">Loading your account…</div>';return}
   let nav='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">'+(P.role=='teacher'?'teacher':'parent')+'</span><i class="nb"></i>',body;
@@ -400,9 +442,16 @@ function render(){
     nav+=`<button class="${tpage=='classes'&&!cls?'on':''}" data-act="back">My classes</button><button class="${tpage=='calendar'?'on':''}" data-act="tcal">Calendar</button>`;
     body=tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
   }else{
-    const n=K.upd.filter(unread).length;
-    nav+=`<button class="${ptab=='home'||ptab=='child'?'on':''}" data-act="ptab" data-id="home">Home${n?` <span class="dotn">${n}</span>`:''}</button><button class="${ptab=='calendar'?'on':''}" data-act="ptab" data-id="calendar">Calendar</button><button class="${ptab=='join'?'on':''}" data-act="ptab" data-id="join">Join</button><button class="${ptab=='settings'?'on':''}" data-act="ptab" data-id="settings">Settings</button>`;
-    body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+    const n=newCount(),side=$('side');
+    side.className='side'+(deskOpen?' open':'')+(mobOpen?' mob':'');
+    side.innerHTML=sideView(n);
+    $('scrim').className=mobOpen?'scrim show':'scrim';
+    // On a phone the top bar holds the ☰ button; on a computer it's hidden and the left menu takes over
+    nav=`<button class="ham" data-act="side" aria-label="Open menu" aria-expanded="${mobOpen}">${svg(ICO.menu)}</button><span class="brand">StudyPath <b>Classroom</b></span>${n?`<span class="dotn sp" style="background:var(--warn);color:#fff" aria-label="${n} new">${n}</span>`:''}`;
+    body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+    $('nav').innerHTML=nav;
+    $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
+    return;
   }
   $('nav').innerHTML=nav+out;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
@@ -425,7 +474,10 @@ document.addEventListener('click',async e=>{
     if(!r.error&&r.data.session){U=r.data.user;draft={n:'',e:''};return load()}
     return render();
   }
-  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';msg='';info='';TR={};trLang='';trErr='';showOrig=new Set();tpage='classes';calSel=null;calForm=false;calM=null;E=[];return load()}
+  if(a=='out'){await sb.auth.signOut();U=null;P=null;cls=null;stu=null;kidSel=null;ptab='home';homeKid=null;mobOpen=false;msg='';info='';TR={};trLang='';trErr='';showOrig=new Set();tpage='classes';calSel=null;calForm=false;calM=null;E=[];return load()}
+  /* parent menu */
+  if(a=='side'){if(phone.matches)mobOpen=!mobOpen;else{deskOpen=!deskOpen;try{localStorage.setItem('sp-side',deskOpen?'1':'0')}catch(err){}}return render()}
+  if(a=='hkid'){homeKid=id=='all'?null:id;return render()}
   if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
   /* calendar (teacher and parent) */
   if(a=='calDay'){calSel=calSel==id?null:id;return render()}
@@ -522,13 +574,16 @@ document.addEventListener('click',async e=>{
     return run(sb.from('profiles').update({email_alerts:on}).eq('id',U.id),on?'Email alerts are on.':'Email alerts are off.');
   }
   /* parent */
-  if(a=='ptab'){ptab=id;kidSel=null;return render()}
-  if(a=='kid'){kidSel=id;ptab='child';window.scrollTo&&window.scrollTo(0,0);return render()}
+  if(a=='ptab'){ptab=id;kidSel=null;mobOpen=false;window.scrollTo&&window.scrollTo(0,0);return render()}
+  if(a=='kid'){kidSel=id;ptab='child';mobOpen=false;window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='seen'){P.updates_seen_at=new Date().toISOString();return run(sb.from('profiles').update({updates_seen_at:P.updates_seen_at}).eq('id',U.id))}
   if(a=='join'){const c=val('jCode'),f=val('jFirst'),i=val('jInit');if(!c||!f||!i){msg='Enter the class code, your child’s first name and last initial.';return render()}return run(sb.rpc('request_join',{p_code:c,p_first:f,p_initial:i}),'Request sent. Your teacher will approve it.')}
   if(a=='claim'){const c=val('fCode');if(!c){msg='Enter the family code.';return render()}const r=await run(sb.rpc('claim_family_code',{p_code:c}),'Linked! Your child now appears on your Home screen.');if(!r.error){ptab='home';render()}return}
 });
+// Switching between phone and computer width redraws the menu; Escape closes the phone menu
+phone.addEventListener('change',()=>{mobOpen=false;render()});
 document.addEventListener('keydown',e=>{
+  if(e.key=='Escape'&&mobOpen){mobOpen=false;render();const h=document.querySelector('nav .ham');if(h)h.focus();return}
   if(e.key!='Enter')return;const id=e.target.id||'';
   if(id.indexOf('tn-')==0){const b=document.querySelector(`[data-act="addTopic"][data-id="${id.slice(3)}"]`);if(b)b.click();return}
   if(id.indexOf('gw-')==0){const b=document.querySelector(`[data-act="addCat"][data-id="${id.slice(3)}"]`);if(b)b.click();return}
