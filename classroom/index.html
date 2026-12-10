@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StudyPath Classroom</title>
 <meta name="description" content="Class announcements and progress from your child's teacher. One-way only: there is no messaging.">
-<meta name="theme-color" content="#4B3FA8">
+<meta name="theme-color" content="#7B1E34">
 <link rel="icon" type="image/png" href="favicon.png">
 <!-- Lets parents "Add to Home Screen" so it opens like an app, with the StudyPath icon -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,8 +15,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
-:root{--bg:#F1F0F8;--surface:#fff;--ink:#1D1B3A;--muted:#625F80;--line:#DDDAEE;--accent:#4B3FA8;--accent-ink:#fff;--none:#B8B5D0;--learn:#C98A0B;--master:#1F9D77;--warn:#B4472B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--bg:#13112A;--surface:#1D1A3A;--ink:#EDEBFA;--muted:#9C98C2;--line:#322F58;--accent:#A99DFF;--accent-ink:#13112A;--none:#4A4772;--learn:#E8AE2C;--master:#3CC79A;--warn:#F0866A;color-scheme:dark}}
+:root{--bg:#F7F3F4;--surface:#fff;--ink:#2B1A1F;--muted:#6E5560;--line:#EADFE2;--accent:#7B1E34;--accent-ink:#fff;--soft:#F7F1F2;--none:#D8CCD0;--learn:#E0A100;--master:#1D5FA6;--warn:#C8102E;--brand:#7B1E34;--brand-ink:#fff;--gold:#F2C230;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#1C1316;--surface:#2A1B20;--ink:#F6ECEE;--muted:#CBB1B8;--line:#43303A;--accent:#F0A7B8;--accent-ink:#1C1316;--soft:#34232A;--none:#5A4650;--learn:#F2C230;--master:#7FB2EC;--warn:#FF8A8A;--brand:#4A1724;--brand-ink:#fff;--gold:#F2C230;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2,h3{font-family:"Bricolage Grotesque",Figtree,system-ui,sans-serif;margin:0;line-height:1.15}
@@ -27,19 +27,19 @@ nav .brand{font:500 18px "Bricolage Grotesque",sans-serif;padding:10px 0}nav .br
 nav .beta{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 8px;margin:0 auto 0 8px}
 nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);margin-bottom:-1px;padding:8px 10px}
 nav button.on{color:var(--ink);border-color:var(--accent)}
-.sec{margin-top:28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
-.card.unread,li.unread{border-left:3px solid var(--accent)}li.unread{padding-left:10px}
+.sec{margin-top:28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(123,30,52,.06)}
+.card.unread{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}li.unread{border-left:3px solid var(--accent);padding-left:10px}
 .muted{color:var(--muted);font-size:14px}.warn{color:var(--warn);font-weight:600}
 .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sp{margin-left:auto}
-button{font:600 14px Figtree,sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px}
-button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button.link{border:0;background:none;color:var(--accent);padding:4px 0;min-height:0}button.danger{color:var(--warn)}
-input,textarea,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%}
+button{font:600 14px Figtree,sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 16px;cursor:pointer;min-height:40px}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button.link{border:0;background:none;color:var(--accent);padding:4px 0;min-height:0;border-radius:4px}button.danger{color:var(--muted);font-weight:500}button.danger:hover,button.danger.armed{color:var(--warn);font-weight:600}
+input,textarea,select{font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:38px;width:100%}
 textarea{min-height:90px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .add{display:flex;gap:8px;margin-top:10px}.add input{flex:1;min-width:0}
 .chips{display:flex;gap:8px;flex-wrap:wrap}.chip{border-radius:999px}.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}.tag.on{color:var(--master);border-color:var(--master)}
-.banner{background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.banner{background:var(--surface);border:1px solid var(--accent);border-radius:14px;padding:12px 16px;margin-bottom:16px}
 .code{font:700 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:.14em;color:var(--accent)}
 .dotn{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11px;line-height:18px;text-align:center}
 .check{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px}.check input{width:auto;min-height:0}
@@ -51,9 +51,9 @@ ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-top:1px solid var(
 .lg .l1:before{background:var(--learn)}.lg .l2:before{background:var(--master)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--none);flex:none}.dot.s1{background:var(--learn)}.dot.s2{background:var(--master)}
 .tp{padding:12px 0 0;border-top:1px solid var(--line);margin-top:12px}
-.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:6px 4px;font-size:13px}.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:6px 4px;font-size:13px}.seg button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
 .big{font:700 28px/1 "Bricolage Grotesque",sans-serif;margin-bottom:4px}
 .sc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.sc:first-child{border-top:0}.sc>span:first-child{flex:1;min-width:150px}
 .scores{display:grid;grid-template-columns:1fr 80px 80px;gap:8px;margin-top:10px}
@@ -83,16 +83,30 @@ button.ico{border:0;background:none;font-size:24px;line-height:1;padding:4px 10p
 .evdate{flex:none;width:44px;text-align:center;border-right:1px solid var(--line);padding-right:12px}.evdate span{display:block;font-size:12px;color:var(--muted)}.evdate b{font:700 22px/1.1 "Bricolage Grotesque",sans-serif}
 .evbody{flex:1;min-width:0}.evdet{margin:6px 0 0;font-size:14px;white-space:pre-wrap;color:var(--ink)}
 .evgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.evgrid label{display:block}.evgrid input{margin-top:4px}
+/* Calmer layout pieces */
+.side :focus-visible{outline-color:var(--gold)}
+.side .logo{background:#fff;color:var(--brand)}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px}
+.tabs button{border:0;background:none;color:var(--muted);padding:8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs button.on{background:var(--accent);color:var(--accent-ink)}
+.meta{margin-top:8px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.meta button.link{font-size:13px}
+.codebox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.codebox .code{font-size:24px}
+.sc2{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.sc2:first-child{border-top:0}
+.sc2>div{flex:1;min-width:0}.sc2 .n{font-weight:600}.sc2 .pct{font-weight:700;white-space:nowrap}
+.att li{display:flex;gap:10px;align-items:flex-start}.att li:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:8px}
+.fam{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+@media (max-width:560px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr));border-radius:18px}}
 /* Parent menu: icon bar on the left that opens with the ☰ button (computer), slide-in menu (phone) */
 #shell{display:flex;min-height:100vh}#shell>.wrap{flex:1;min-width:0}
-.side{position:sticky;top:0;height:100vh;flex:none;width:72px;background:var(--surface);border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:4px;overflow:hidden auto;transition:width .2s;z-index:30}
+.side{position:sticky;top:0;height:100vh;flex:none;width:72px;background:var(--brand);color:var(--brand-ink);border-right:0;padding:12px;display:flex;flex-direction:column;gap:4px;overflow:hidden auto;transition:width .2s;z-index:30}
 .side.open{width:240px}.side[hidden]{display:none}
-.side .it{display:flex;align-items:center;gap:14px;width:100%;height:48px;min-height:0;margin:0;padding:0 13px;border:0;border-radius:10px;background:none;color:var(--muted);font:500 15px Figtree,sans-serif;text-align:left;white-space:nowrap;flex:none}
-.side .it:hover{background:var(--bg);color:var(--ink)}
-.side .it.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
-.side .ic{position:relative;display:flex;flex:none}.side .badge{position:absolute;top:-8px;right:-10px;background:var(--warn);color:#fff}
+.side .it{display:flex;align-items:center;gap:14px;width:100%;height:48px;min-height:0;margin:0;padding:0 13px;border:0;border-radius:10px;background:none;color:rgba(255,255,255,.82);font:500 15px Figtree,sans-serif;text-align:left;white-space:nowrap;flex:none}
+.side .it:hover{background:rgba(255,255,255,.12);color:#fff}
+.side .it.on{background:rgba(255,255,255,.18);color:#fff;font-weight:600}
+.side .ic{position:relative;display:flex;flex:none}.side .badge{position:absolute;top:-8px;right:-10px;background:var(--gold);color:#2B1A1F;font-weight:700}
 .side .lbl{opacity:0;transition:opacity .15s}.side.open .lbl{opacity:1}
-.side .sbrand{display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;margin-bottom:8px;white-space:nowrap;font:500 17px "Bricolage Grotesque",sans-serif}.side .sbrand b{color:var(--accent)}
+.side .sbrand{display:flex;align-items:center;gap:12px;height:40px;padding:0 10px;margin-bottom:8px;white-space:nowrap;font:500 17px "Bricolage Grotesque",sans-serif}.side .sbrand b{color:var(--gold)}
 .logo{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font:700 15px "Bricolage Grotesque",sans-serif}
 .side .gap{flex:1;min-height:12px}
 .scrim{display:none}
@@ -102,7 +116,8 @@ nav .ham{display:flex;align-items:center;justify-content:center;width:44px;heigh
 .newpill{font-size:13px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:999px;padding:3px 10px}
 .forkid{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:6px;padding:2px 8px}
 @media (max-width:760px){
-  body.menu nav{display:flex;flex-wrap:nowrap}
+  body.menu nav{display:flex;flex-wrap:nowrap;background:var(--brand);color:var(--brand-ink);margin:-16px -16px 20px;padding:4px 16px;border-bottom:0}
+  body.menu nav .brand{color:var(--brand-ink)}body.menu nav .brand b{color:var(--gold)}body.menu nav .ham{color:var(--brand-ink)}body.menu nav :focus-visible{outline-color:var(--gold)}
   .side{position:fixed;left:0;top:0;bottom:0;height:auto;width:280px;transform:translateX(-100%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.18)}
   .side.open{width:280px}.side.mob{transform:none}.side .lbl{opacity:1}
   .scrim.show{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25}
