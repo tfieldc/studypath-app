@@ -12,7 +12,7 @@ let U=null,P=null,mode='in',signRole='parent',draft={n:'',e:''},msg='',info='',b
 let cls=null,ctab='students',stu=null,ptab='home',kidSel=null,noteVis='private',noteDraft='';
 // Parent menu: deskOpen = labels showing on a computer (remembered), mobOpen = slide-in menu open on a phone
 const phone=window.matchMedia('(max-width:760px)');
-let homeKid=null,mobOpen=false,deskOpen=false;try{deskOpen=localStorage.getItem('sp-side')=='1'}catch(e){}
+let homeKid=null,mobOpen=false,deskOpen=false;const famOpen=new Set();try{deskOpen=localStorage.getItem('sp-side')=='1'}catch(e){}
 let T={classes:[],students:[],reqs:[],posts:[],subjects:[],as:[],notes:[],prog:{},wk:{}};
 let K={kids:[],ann:[],upd:[],reqs:[],subjects:[],prog:{},as:[],notes:[],wk:{}};
 // Week starts Monday at midnight, local time
@@ -115,7 +115,7 @@ function annView(a,c,forKid){
   const title=orig?a.title:tr.t,body=orig?a.body:tr.b;
   const trLine=wantsTr()?(tr?`<div class="muted trl">${orig?'Showing the original English. ':'Translated by computer, so it may have small mistakes. '}<button class="link" data-act="trToggle" data-id="${a.id}">${orig?'Show translation':'Show original'}</button></div>`:(trBusy?'<div class="muted trl">Translating…</div>':'')):'';
   const u=unread(a);
-  return`<div class="card ${u?'unread':''}"><div class="row">${u?'<span class="udot" role="img" aria-label="New"></span>':''}<h3 dir="auto">${a.pinned?'📌 ':''}${esc(title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${body?`<p dir="auto" style="margin:8px 0;white-space:pre-wrap">${esc(body)}</p>`:''}<div class="muted">${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''}</div>${forKid?`<span class="forkid">For ${esc(forKid)}</span>`:''}${trLine}</div>`;
+  return`<div class="card ${u?'unread':''}"><div class="row" style="flex-wrap:nowrap;align-items:baseline">${u?'<span class="udot" role="img" aria-label="New"></span>':''}<h3 dir="auto">${a.pinned?'📌 ':''}${esc(title)}</h3></div>${body?`<p dir="auto" style="margin:8px 0 0;white-space:pre-wrap">${esc(body)}</p>`:''}<div class="meta"><span>${esc(c.teacher_name)}${c.name?' · '+esc(c.name):''} · ${fmt(a.created_at)}</span>${forKid?`<span class="forkid" style="margin:0">For ${esc(forKid)}</span>`:''}</div>${trLine}</div>`;
 }
 
 /* ---------- Weekly goals ---------- */
@@ -231,18 +231,18 @@ function subjectBar(topics,statusOf){
   return`<div class="stack" role="img" aria-label="${n[2]} mastered, ${n[1]} learning, ${n[0]} not started"><i style="width:${n[2]/tot*100}%;background:var(--master)"></i><i style="width:${n[1]/tot*100}%;background:var(--learn)"></i></div><div class="muted" style="margin-top:4px">${n[2]} mastered · ${n[1]} learning · ${n[0]} not started</div>`;
 }
 const legend='<div class="lg"><span>Not started</span><span class="l1">Learning</span><span class="l2">Mastered</span></div>';
-function scoreChart(list,label){
+function scoreChart(list,label,extra){
   const a=[...list].sort((x,y)=>(x.taken_on<y.taken_on?-1:x.taken_on>y.taken_on?1:new Date(x.created_at)-new Date(y.created_at)));
   const ps=a.map(pct),last=ps[ps.length-1],prev=ps.length>1?ps[ps.length-2]:null;
   const trend=prev===null?'':last>prev?` · up ${last-prev} points`:last<prev?` · down ${prev-last} points`:' · same as last time';
-  const X=i=>a.length==1?160:20+i/(a.length-1)*280,Y=p=>105-Math.max(0,Math.min(100,p))*0.9;
+  const X=i=>a.length==1?160:26+i/(a.length-1)*268,Y=p=>106-Math.max(0,Math.min(100,p))*0.82;
   let g=`<svg viewBox="0 0 320 128" width="100%" role="img" aria-label="${esc(label)} score history">`;
   g+=`<line x1="0" x2="320" y1="${Y(65)}" y2="${Y(65)}" stroke="var(--muted)" stroke-dasharray="4 4" opacity=".6"/>`;
   if(a.length>1)g+=`<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${ps.map((p,i)=>X(i).toFixed(1)+','+Y(p).toFixed(1)).join(' ')}"/>`;
   ps.forEach((p,i)=>{g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="4" fill="${p<65?'var(--warn)':'var(--accent)'}"/>`;if(ps.length<=8)g+=`<text x="${X(i).toFixed(1)}" y="${(Y(p)-8).toFixed(1)}" text-anchor="middle">${p}%</text>`});
   g+=`<text x="${X(0).toFixed(1)}" y="124" text-anchor="${a.length==1?'middle':'start'}">${esc(fmtD(a[0].taken_on))}</text>`;
   if(a.length>1)g+=`<text x="${X(a.length-1).toFixed(1)}" y="124" text-anchor="end">${esc(fmtD(a[a.length-1].taken_on))}</text>`;
-  return`<div class="card"><div class="row"><h3>${esc(label)}</h3><span class="muted sp">Latest ${last}%${trend}</span></div>${g}<p class="muted" style="margin:4px 0 0;font-size:13px">The dashed line marks 65%. Scores below it show in red.</p></div>`;
+  return`<div class="card"><div class="row"><h3>${esc(label)}</h3><span class="muted sp">Latest ${last}%${trend}</span></div>${g}<p class="muted" style="margin:4px 0 0;font-size:13px">The dashed line marks 65%. Scores below it show in red.</p>${extra||''}</div>`;
 }
 function attention(subjects,scores,progOf){
   const out=[],now=Date.now();
@@ -275,30 +275,31 @@ function authView(){
 /* ---------- Teacher ---------- */
 function tClasses(){
   return`<h1>My classes</h1><p class="muted" style="margin:6px 0 16px">Create a class, add your students, then give parents the class code.</p>
-  <div class="card"><h3>New class</h3><div class="add"><input id="cName" placeholder="Class name, e.g. Room 12" aria-label="Class name"><input id="cGrade" placeholder="Grade" aria-label="Grade" style="max-width:90px"><button class="pri" data-act="addClass">Create</button></div></div>
+  <div class="card"><h3>New class</h3><div class="add"><input id="cName" placeholder="Class name" aria-label="Class name"><input id="cGrade" placeholder="Grade" aria-label="Grade" style="max-width:72px"><button class="pri" data-act="addClass">Create</button></div></div>
   ${T.classes.map(c=>`<div class="card"><div class="row"><h3>${esc(c.name)}</h3><span class="muted">${c.grade?'Grade '+esc(c.grade)+' · ':''}${c.students.length} student${c.students.length==1?'':'s'}</span><button class="link sp" data-act="open" data-id="${c.id}">Open</button></div><div class="muted" style="margin-top:6px">Class code <strong>${esc(c.class_code)}</strong></div></div>`).join('')||'<div class="card muted">No classes yet. Create your first one above.</div>'}`;
 }
 function tClass(){
   const c=T.classes.find(x=>x.id==cls);
   const tabs=[['students','Students'],['subjects','Subjects'],['requests','Requests'+(T.reqs.length?` (${T.reqs.length})`:'')],['posts','Announcements']];
   return`<button class="link" data-act="back">← All classes</button><h1 style="margin-top:6px">${esc(c.name)}</h1>
-  <div class="card" style="margin-top:12px"><div class="muted">Class code for parents</div><div class="row" style="margin-top:6px"><span class="code">${esc(c.class_code)}</span><button data-act="copy" data-id="${esc(c.class_code)}">${copied==c.class_code?'Copied!':'Copy code'}</button><button data-act="copyLetter">${copied=='letter'?'Copied!':'Copy letter for parents'}</button></div>
-  <div style="margin-top:8px"><button class="link danger" data-act="newCode">${armed=='code'?'Tap again. The old code will stop working':'Get a new class code'}</button></div></div>
-  <div class="chips" style="margin:14px 0">${tabs.map(([k,l])=>`<button class="chip ${ctab==k?'on':''}" data-act="ctab" data-id="${k}">${l}</button>`).join('')}</div>`+(ctab=='students'?tStudents():ctab=='subjects'?tSubjects():ctab=='requests'?tRequests():tPosts());
+  <div class="card" style="margin-top:14px"><div class="codebox"><span class="muted">Class code</span><span class="code">${esc(c.class_code)}</span><button class="sp" data-act="copy" data-id="${esc(c.class_code)}">${copied==c.class_code?'Copied!':'Copy'}</button></div>
+  <div class="meta"><button class="link" data-act="copyLetter">${copied=='letter'?'Copied!':'Copy letter for parents'}</button><button class="link danger" data-act="newCode">${armed=='code'?'Tap again. The old code will stop working':'Get a new code'}</button></div></div>
+  <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button class="${ctab==k?'on':''}" role="tab" aria-selected="${ctab==k}" data-act="ctab" data-id="${k}">${l}</button>`).join('')}</div>`+(ctab=='students'?tStudents():ctab=='subjects'?tSubjects():ctab=='requests'?tRequests():tPosts());
 }
 function tStudents(){
   return`<div class="card"><h3>Add a student</h3><p class="muted" style="margin:4px 0 0">First name and last initial only.</p><div class="add"><input id="sFirst" placeholder="First name" aria-label="First name"><input id="sInit" placeholder="Initial" maxlength="2" aria-label="Last initial" style="max-width:90px"><button class="pri" data-act="addStu">Add</button></div></div>
-  ${T.students.map(s=>`<div class="card"><div class="row"><h3>${sname(s)}</h3><button class="pri sp" data-act="stu" data-id="${s.id}">Progress, scores and notes</button></div>
+  ${T.students.map(s=>{const open=famOpen.has(s.id),n=s.guardian_links.length;return`<div class="card"><div class="row"><h3>${sname(s)}</h3><button class="sp" data-act="stu" data-id="${s.id}" aria-label="Open progress, scores and notes for ${sname(s)}">Open</button></div>
   ${goalLine(s,T.wk[s.id])}
-  <div class="muted" style="margin-top:8px">Family code <strong>${esc(s.family_code)}</strong> <button class="link" data-act="copy" data-id="${esc(s.family_code)}">${copied==s.family_code?'Copied!':'Copy'}</button> <button class="link" data-act="newFam" data-id="${s.id}">New code</button></div>
-  <div style="margin-top:8px">${s.guardian_links.length?s.guardian_links.map(g=>`<div class="row"><span>${esc(g.parent_name)}</span><button class="link danger sp" data-act="unlink" data-id="${g.id}">${armed=='l'+g.id?'Tap again to remove':'Remove'}</button></div>`).join(''):'<span class="muted">No parents linked yet.</span>'}</div>
-  <div style="margin-top:8px"><button class="link danger" data-act="delStu" data-id="${s.id}">${armed=='s'+s.id?'Tap again to delete this student and all their records':'Delete student'}</button></div></div>`).join('')||'<div class="card muted">No students yet.</div>'}`;
+  <div class="meta"><span>${n?n+' parent'+(n==1?'':'s')+' linked':'No parents linked yet'}</span><button class="link" data-act="fam" data-id="${s.id}" aria-expanded="${open}">${open?'Hide family details':'Family code and parents'}</button></div>
+  ${open?`<div class="fam"><div class="row"><span class="muted">Family code</span><strong>${esc(s.family_code)}</strong><button class="link" data-act="copy" data-id="${esc(s.family_code)}">${copied==s.family_code?'Copied!':'Copy'}</button><button class="link" data-act="newFam" data-id="${s.id}">New code</button></div>
+  ${s.guardian_links.map(g=>`<div class="row" style="margin-top:8px"><span>${esc(g.parent_name)}</span><button class="link danger sp" data-act="unlink" data-id="${g.id}">${armed=='l'+g.id?'Tap again to remove':'Remove'}</button></div>`).join('')}
+  <div style="margin-top:12px"><button class="link danger" data-act="delStu" data-id="${s.id}">${armed=='s'+s.id?'Tap again to delete this student and all their records':'Delete student'}</button></div></div>`:''}</div>`}).join('')||'<div class="card muted">No students yet.</div>'}`;
 }
 function tSubjects(){
-  return`<div class="card"><h3>Add a subject</h3><p class="muted" style="margin:4px 0 0">Subjects and topics are shared by the whole class. You then mark each student’s progress on their own page.</p><div class="add"><input id="subjNew" placeholder="Subject, e.g. Math" aria-label="Subject name"><button class="pri" data-act="addSubj">Add</button></div></div>
+  return`<div class="card"><h3>Add a subject</h3><p class="muted" style="margin:4px 0 0">Subjects and topics are shared by the whole class. You then mark each student’s progress on their own page.</p><div class="add"><input id="subjNew" placeholder="Subject name" aria-label="Subject name"><button class="pri" data-act="addSubj">Add</button></div></div>
   ${T.subjects.map(s=>`<div class="card"><div class="row"><h3>${esc(s.name)}</h3><span class="muted">${s.class_topics.length} topic${s.class_topics.length==1?'':'s'}</span><button class="link danger sp" data-act="delSubj" data-id="${s.id}">${armed=='sj'+s.id?'Tap again. Removes its topics and progress':'Delete subject'}</button></div>
   <ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row">${esc(t.name)}<button class="link danger sp" data-act="delTopic" data-id="${t.id}">${armed=='tp'+t.id?'Tap again to delete':'Delete'}</button></li>`).join('')}</ul>
-  <div class="add"><input id="tn-${s.id}" placeholder="New topic, e.g. Fractions" aria-label="New topic for ${esc(s.name)}"><button data-act="addTopic" data-id="${s.id}">Add topic</button></div>
+  <div class="add"><input id="tn-${s.id}" placeholder="New topic" aria-label="New topic for ${esc(s.name)}"><button data-act="addTopic" data-id="${s.id}">Add topic</button></div>
   ${weightsBox(s)}</div>`).join('')||'<div class="card muted">No subjects yet. Add one above, like Math or Reading.</div>'}`;
 }
 function weightsBox(s){
@@ -306,14 +307,14 @@ function weightsBox(s){
   return`<div class="weights"><h3>How grades are counted</h3><p class="muted" style="margin:4px 0 8px">${cats.length?'Each score gets one of these types. The grade uses each type’s average, weighted by these amounts.':'Optional. Without types, the grade is a simple average of all scores. Add types like Tests 50%, Quizzes 30%, Homework 20%.'}</p>
   ${cats.length?`<ul>${cats.map(c=>`<li class="row">${esc(c.name)}<span class="muted">${r1(+c.weight)}%</span><button class="link danger sp" data-act="delCat" data-id="${c.id}">${armed=='gc'+c.id?'Tap again. Its scores lose their type':'Delete'}</button></li>`).join('')}</ul>
   <p class="${Math.abs(tot-100)<0.01?'muted':'warn'}" style="margin:6px 0 0;font-size:14px">${Math.abs(tot-100)<0.01?'Adds up to 100%.':`Adds up to ${r1(tot)}%. Grades are scaled to fit, but most teachers make it add up to 100%.`}</p>`:''}
-  <div class="add"><input id="gn-${s.id}" placeholder="Type of work, e.g. Tests" aria-label="Type of work for ${esc(s.name)}"><input id="gw-${s.id}" type="number" min="1" max="100" inputmode="decimal" placeholder="%" aria-label="Weight in percent" style="max-width:80px"><button data-act="addCat" data-id="${s.id}">Add</button></div></div>`;
+  <div class="add"><input id="gn-${s.id}" placeholder="Type of work" aria-label="Type of work for ${esc(s.name)}"><input id="gw-${s.id}" type="number" min="1" max="100" inputmode="decimal" placeholder="%" aria-label="Weight in percent" style="max-width:80px"><button data-act="addCat" data-id="${s.id}">Add</button></div></div>`;
 }
 function tStudent(){
   const s=T.students.find(x=>x.id==stu),statusOf=id=>T.prog[id]?T.prog[id].status:0;
   const subjName=id=>{const x=T.subjects.find(y=>y.id==id);return x?x.name:''};
   return`<button class="link" data-act="backStu">← Back to students</button><h1 style="margin-top:6px">${sname(s)}</h1>
   <div class="card" style="margin-top:14px"><h3>Weekly goal</h3>${goalLine(s,T.wk[s.id])||'<p class="muted" style="margin:4px 0 0">No goal set. A goal counts topics you mark as Mastered from Monday to Sunday.</p>'}
-  <div class="add"><input id="gGoal" type="number" min="1" max="20" inputmode="numeric" placeholder="Topics" value="${s.weekly_goal||''}" aria-label="Topics to master this week" style="max-width:100px"><input id="gFocus" maxlength="140" placeholder="Focus (optional), e.g. Practise times tables" value="${esc(s.goal_focus||'')}" aria-label="Focus for the week"></div>
+  <div class="add"><input id="gGoal" type="number" min="1" max="20" inputmode="numeric" placeholder="Topics" value="${s.weekly_goal||''}" aria-label="Topics to master this week" style="max-width:100px"><input id="gFocus" maxlength="140" placeholder="Focus (optional)" value="${esc(s.goal_focus||'')}" aria-label="Focus for the week"></div>
   <div class="row" style="margin-top:8px"><button class="pri" data-act="saveGoal">Save goal</button>${s.weekly_goal?'<button class="link danger" data-act="clearGoal">Remove goal</button>':''}</div><p class="muted" style="margin:8px 0 0">Parents see the goal and progress on their child’s page.</p></div>
   <div class="sec"><h2>Progress</h2>${T.subjects.length?T.subjects.map(sj=>`<div class="card"><div class="row"><h3>${esc(sj.name)}</h3></div>${subjectBar(sj.class_topics,statusOf)}
   ${sj.class_topics.map(t=>`<div class="tp"><strong>${esc(t.name)}</strong><div class="seg" role="group" aria-label="${esc(t.name)} status">${LBL.map((l,i)=>`<button class="${statusOf(t.id)==i?'on':''}" data-act="tst" data-id="${t.id}" data-v="${i}">${l}</button>`).join('')}</div></div>`).join('')}</div>`).join('')+legend:`<div class="card muted">Add subjects and topics in the Subjects tab first.</div>`}</div>
@@ -323,11 +324,11 @@ function tStudent(){
   <select id="aSub"><option value="">No subject</option>${T.subjects.map(x=>x.grade_categories.length?x.grade_categories.map(c=>`<option value="${x.id}|${c.id}">${esc(x.name)} · ${esc(c.name)}</option>`).join('')+`<option value="${x.id}|">${esc(x.name)} · no type</option>`:`<option value="${x.id}|">${esc(x.name)}</option>`).join('')}</select>
   <button class="pri" style="margin-top:8px" data-act="addScore">Save score</button><p class="muted" style="margin:8px 0 0">Parents see scores right away.</p></div>
   ${T.subjects.map(sj=>gradeCard(sj,T.as)).join('')}
-  ${T.as.length?`<div class="card">${T.as.map(x=>{const cn=catName(T.subjects,x.category_id);return`<div class="sc"><span>${esc(x.title)} <span class="muted">· ${esc(subjName(x.subject_id)||'No subject')}${cn?' · '+esc(cn):''} · ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score} <strong>${pct(x)}%</strong></span><button class="link danger" data-act="delScore" data-id="${x.id}">${armed=='as'+x.id?'Tap again':'Delete'}</button></div>`}).join('')}</div>`:''}</div>
+  ${T.as.length?`<div class="card">${T.as.map(x=>{const cn=catName(T.subjects,x.category_id);return`<div class="sc2"><div><div class="n">${esc(x.title)}</div><div class="meta" style="margin-top:2px"><span>${esc(subjName(x.subject_id)||'No subject')}${cn?' · '+esc(cn):''} · ${fmtD(x.taken_on)}</span><button class="link danger" data-act="delScore" data-id="${x.id}">${armed=='as'+x.id?'Tap again to delete':'Delete'}</button></div></div><span class="muted">${x.score}/${x.max_score}</span><span class="pct">${pct(x)}%</span></div>`}).join('')}</div>`:''}</div>
   <div class="sec"><h2>Notes</h2><div class="card"><textarea id="nBody" placeholder="Write a note about ${esc(s.first_name)}" aria-label="Note">${esc(noteDraft)}</textarea>
   <div class="chips" style="margin-top:8px">${[['private','Only me'],['shared','Share with parents']].map(([k,l])=>`<button class="chip ${noteVis==k?'on':''}" aria-pressed="${noteVis==k}" data-act="nvis" data-id="${k}">${l}</button>`).join('')}</div>
   <button class="pri" style="margin-top:10px" data-act="addNote">Save note</button></div>
-  ${T.notes.map(n=>`<div class="card"><div class="row"><span class="tag ${n.visibility=='shared'?'on':''}">${n.visibility=='shared'?'Shared with parents':'Only you'}</span><span class="muted sp">${fmt(n.created_at)}</span></div><p style="margin:8px 0;white-space:pre-wrap">${esc(n.body)}</p><button class="link danger" data-act="delNote" data-id="${n.id}">${armed=='nt'+n.id?'Tap again to delete':'Delete'}</button></div>`).join('')}</div>`;
+  ${T.notes.map(n=>`<div class="card"><div class="row"><span class="tag ${n.visibility=='shared'?'on':''}">${n.visibility=='shared'?'Shared with parents':'Only you'}</span><span class="muted sp">${fmt(n.created_at)}</span></div><p style="margin:8px 0 0;white-space:pre-wrap">${esc(n.body)}</p><div class="meta"><button class="link danger" data-act="delNote" data-id="${n.id}">${armed=='nt'+n.id?'Tap again to delete':'Delete'}</button></div></div>`).join('')}</div>`;
 }
 function tRequests(){
   if(!T.reqs.length)return'<div class="card muted">No parents are waiting. When a parent enters your class code, their request shows up here.</div>';
@@ -340,9 +341,9 @@ function tRequests(){
 }
 function tPosts(){
   return`<div class="card"><h3>New announcement</h3><p class="muted" style="margin:4px 0 8px">Every parent in this class sees it on their main screen. They cannot reply.</p>
-  <input id="pTitle" placeholder="Title, e.g. Field trip Friday" aria-label="Title"><textarea id="pBody" placeholder="Details" aria-label="Details" style="margin-top:8px"></textarea>
+  <input id="pTitle" placeholder="Title" aria-label="Title"><textarea id="pBody" placeholder="Details" aria-label="Details" style="margin-top:8px"></textarea>
   <label class="check"><input id="pPin" type="checkbox"> Pin to the top</label><button class="pri" data-act="post">Send announcement</button></div>
-  ${T.posts.map(a=>`<div class="card"><div class="row"><h3>${a.pinned?'📌 ':''}${esc(a.title)}</h3><span class="muted sp">${fmt(a.created_at)}</span></div>${a.body?`<p style="margin:8px 0;white-space:pre-wrap">${esc(a.body)}</p>`:''}<button class="link danger" data-act="delPost" data-id="${a.id}">${armed=='p'+a.id?'Tap again to delete':'Delete'}</button></div>`).join('')||'<div class="card muted">No announcements yet.</div>'}`;
+  ${T.posts.map(a=>`<div class="card"><h3>${a.pinned?'📌 ':''}${esc(a.title)}</h3>${a.body?`<p style="margin:8px 0 0;white-space:pre-wrap">${esc(a.body)}</p>`:''}<div class="meta"><span>${fmt(a.created_at)}</span><button class="link danger" data-act="delPost" data-id="${a.id}">${armed=='p'+a.id?'Tap again to delete':'Delete'}</button></div></div>`).join('')||'<div class="card muted">No announcements yet.</div>'}`;
 }
 
 /* ---------- Parent ---------- */
@@ -383,9 +384,9 @@ function pChild(){
   return`<button class="link" data-act="ptab" data-id="kids">← My children</button><h1 style="margin-top:6px">${sname(k)}</h1><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
   ${k.weekly_goal?`<div class="card" style="margin-top:14px">${goalLine(k,K.wk[k.id])}</div>`:''}
   <div class="tiles" style="margin-top:14px"><div class="tile"><div class="big">${mastered}<span class="muted" style="font-size:16px">/${topics.length}</span></div><div class="muted">topics mastered</div></div><div class="tile"><div class="big">${avg===null?'–':avg+'%'}</div><div class="muted">average score</div></div><div class="tile"><div class="big">${scores.length}</div><div class="muted">scores posted</div></div></div>
-  <div class="sec"><h2>Needs attention</h2><div class="card">${att.length?`<ul>${att.map(x=>`<li class="warn">${esc(x)}</li>`).join('')}</ul>`:'<span class="muted">Nothing flagged right now.</span>'}</div></div>
+  ${att.length?`<div class="sec"><h2>Worth a look</h2><div class="card"><ul class="att">${att.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`:''}
   <div class="sec"><h2>Progress by subject</h2>${subjects.length?subjects.map(s=>`<div class="card"><h3>${esc(s.name)}</h3>${subjectBar(s.class_topics,statusOf)}${s.class_topics.length?`<ul style="margin-top:8px">${s.class_topics.map(t=>`<li class="row"><span class="dot s${statusOf(t.id)}"></span>${esc(t.name)}<span class="muted sp">${LBL[statusOf(t.id)]}</span></li>`).join('')}</ul>`:''}</div>`).join('')+legend:'<div class="card muted">The teacher hasn’t added subjects yet.</div>'}</div>
-  <div class="sec"><h2>Grades and scores</h2>${groups.length?groups.map(g=>(g.subj?gradeCard(g.subj,scores):'')+scoreChart(g.list,g.label)+`<div class="card" style="margin-top:-6px">${[...g.list].sort((x,y)=>x.taken_on<y.taken_on?1:-1).map(x=>{const cn=catName(subjects,x.category_id);return`<div class="sc"><span>${esc(x.title)} <span class="muted">${cn?'· '+esc(cn)+' ':''}· ${fmtD(x.taken_on)}</span></span><span>${x.score}/${x.max_score}</span><strong>${pct(x)}%</strong></div>`}).join('')}</div>`).join(''):'<div class="card muted">No scores posted yet.</div>'}</div>
+  <div class="sec"><h2>Grades and scores</h2>${groups.length?groups.map(g=>(g.subj?gradeCard(g.subj,scores):'')+scoreChart(g.list,g.label,`<div style="margin-top:14px">${[...g.list].sort((x,y)=>x.taken_on<y.taken_on?1:-1).map(x=>{const cn=catName(subjects,x.category_id);return`<div class="sc2"><div><div class="n">${esc(x.title)}</div><div class="meta" style="margin-top:2px">${cn?esc(cn)+' · ':''}${fmtD(x.taken_on)}</div></div><span class="muted">${x.score}/${x.max_score}</span><span class="pct">${pct(x)}%</span></div>`}).join('')}</div>`)).join(''):'<div class="card muted">No scores posted yet.</div>'}</div>
   <div class="sec"><h2>Notes from the teacher</h2>${notes.length?notes.map(n=>`<div class="card"><div class="muted">${fmt(n.created_at)}</div><p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p></div>`).join(''):'<div class="card muted">No shared notes yet.</div>'}</div>`;
 }
 function pJoin(){
@@ -455,6 +456,7 @@ function render(){
   // On a phone the top bar holds the ☰ button; on a computer it's hidden and the left menu takes over
   $('nav').innerHTML=`<button class="ham" data-act="side" aria-label="Open menu" aria-expanded="${mobOpen}">${svg(ICO.menu)}</button><span class="brand">StudyPath <b>Classroom</b></span>${n?`<span class="dotn sp" style="background:var(--warn);color:#fff" aria-label="${n} new">${n}</span>`:''}`;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
+  document.querySelectorAll('#app .danger').forEach(b=>{if(/^Tap again/.test(b.textContent))b.classList.add('armed')});
 }
 
 document.addEventListener('click',async e=>{
@@ -478,6 +480,7 @@ document.addEventListener('click',async e=>{
   /* parent menu */
   if(a=='side'){if(phone.matches)mobOpen=!mobOpen;else{deskOpen=!deskOpen;try{localStorage.setItem('sp-side',deskOpen?'1':'0')}catch(err){}}return render()}
   if(a=='hkid'){homeKid=id=='all'?null:id;return render()}
+  if(a=='fam'){famOpen.has(id)?famOpen.delete(id):famOpen.add(id);return render()}
   if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
   /* calendar (teacher and parent) */
   if(a=='calDay'){calSel=calSel==id?null:id;return render()}

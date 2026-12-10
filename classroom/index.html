@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StudyPath Classroom</title>
 <meta name="description" content="Class announcements and progress from your child's teacher. One-way only: there is no messaging.">
-<meta name="theme-color" content="#4B3FA8">
+<meta name="theme-color" content="#B0336C">
 <link rel="icon" type="image/png" href="favicon.png">
 <!-- Lets parents "Add to Home Screen" so it opens like an app, with the StudyPath icon -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,8 +15,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
-:root{--bg:#F1F0F8;--surface:#fff;--ink:#1D1B3A;--muted:#625F80;--line:#DDDAEE;--accent:#4B3FA8;--accent-ink:#fff;--none:#B8B5D0;--learn:#C98A0B;--master:#1F9D77;--warn:#B4472B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--bg:#13112A;--surface:#1D1A3A;--ink:#EDEBFA;--muted:#9C98C2;--line:#322F58;--accent:#A99DFF;--accent-ink:#13112A;--none:#4A4772;--learn:#E8AE2C;--master:#3CC79A;--warn:#F0866A;color-scheme:dark}}
+:root{--bg:#FCE4EC;--surface:#fff;--ink:#3B1F33;--muted:#7A4E66;--line:#F5D5E1;--accent:#B0336C;--accent-ink:#fff;--soft:#FBE3EC;--none:#E3B5C8;--learn:#D99A1E;--master:#2B7D63;--warn:#C2410C;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#2A1520;--surface:#3A1E2D;--ink:#FBEAF1;--muted:#D7AFC3;--line:#53304A;--accent:#F59AC0;--accent-ink:#2A1520;--soft:#4A2639;--none:#6B4560;--learn:#E8AE2C;--master:#5CCBA2;--warn:#FF9466;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2,h3{font-family:"Bricolage Grotesque",Figtree,system-ui,sans-serif;margin:0;line-height:1.15}
@@ -27,19 +27,19 @@ nav .brand{font:500 18px "Bricolage Grotesque",sans-serif;padding:10px 0}nav .br
 nav .beta{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 8px;margin:0 auto 0 8px}
 nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);margin-bottom:-1px;padding:8px 10px}
 nav button.on{color:var(--ink);border-color:var(--accent)}
-.sec{margin-top:28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
-.card.unread,li.unread{border-left:3px solid var(--accent)}li.unread{padding-left:10px}
+.sec{margin-top:28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(176,51,108,.06)}
+.card.unread{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}li.unread{border-left:3px solid var(--accent);padding-left:10px}
 .muted{color:var(--muted);font-size:14px}.warn{color:var(--warn);font-weight:600}
 .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sp{margin-left:auto}
-button{font:600 14px Figtree,sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px}
-button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button.link{border:0;background:none;color:var(--accent);padding:4px 0;min-height:0}button.danger{color:var(--warn)}
-input,textarea,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px;width:100%}
+button{font:600 14px Figtree,sans-serif;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 16px;cursor:pointer;min-height:40px}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}button.link{border:0;background:none;color:var(--accent);padding:4px 0;min-height:0;border-radius:4px}button.danger{color:var(--muted);font-weight:500}button.danger:hover,button.danger.armed{color:var(--warn);font-weight:600}
+input,textarea,select{font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:38px;width:100%}
 textarea{min-height:90px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .add{display:flex;gap:8px;margin-top:10px}.add input{flex:1;min-width:0}
 .chips{display:flex;gap:8px;flex-wrap:wrap}.chip{border-radius:999px}.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}.tag.on{color:var(--master);border-color:var(--master)}
-.banner{background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.banner{background:var(--surface);border:1px solid var(--accent);border-radius:14px;padding:12px 16px;margin-bottom:16px}
 .code{font:700 28px/1 "Bricolage Grotesque",sans-serif;letter-spacing:.14em;color:var(--accent)}
 .dotn{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11px;line-height:18px;text-align:center}
 .check{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:14px}.check input{width:auto;min-height:0}
@@ -51,9 +51,9 @@ ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-top:1px solid var(
 .lg .l1:before{background:var(--learn)}.lg .l2:before{background:var(--master)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--none);flex:none}.dot.s1{background:var(--learn)}.dot.s2{background:var(--master)}
 .tp{padding:12px 0 0;border-top:1px solid var(--line);margin-top:12px}
-.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:6px 4px;font-size:13px}.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:flex;gap:4px;margin-top:8px}.seg button{flex:1;padding:6px 4px;font-size:13px}.seg button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
 .big{font:700 28px/1 "Bricolage Grotesque",sans-serif;margin-bottom:4px}
 .sc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.sc:first-child{border-top:0}.sc>span:first-child{flex:1;min-width:150px}
 .scores{display:grid;grid-template-columns:1fr 80px 80px;gap:8px;margin-top:10px}
@@ -83,6 +83,18 @@ button.ico{border:0;background:none;font-size:24px;line-height:1;padding:4px 10p
 .evdate{flex:none;width:44px;text-align:center;border-right:1px solid var(--line);padding-right:12px}.evdate span{display:block;font-size:12px;color:var(--muted)}.evdate b{font:700 22px/1.1 "Bricolage Grotesque",sans-serif}
 .evbody{flex:1;min-width:0}.evdet{margin:6px 0 0;font-size:14px;white-space:pre-wrap;color:var(--ink)}
 .evgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.evgrid label{display:block}.evgrid input{margin-top:4px}
+/* Calmer layout pieces */
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px}
+.tabs button{border:0;background:none;color:var(--muted);padding:8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs button.on{background:var(--accent);color:var(--accent-ink)}
+.meta{margin-top:8px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.meta button.link{font-size:13px}
+.codebox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.codebox .code{font-size:24px}
+.sc2{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.sc2:first-child{border-top:0}
+.sc2>div{flex:1;min-width:0}.sc2 .n{font-weight:600}.sc2 .pct{font-weight:700;white-space:nowrap}
+.att li{display:flex;gap:10px;align-items:flex-start}.att li:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:8px}
+.fam{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+@media (max-width:560px){.tabs{grid-template-columns:repeat(2,minmax(0,1fr));border-radius:18px}}
 /* Parent menu: icon bar on the left that opens with the ☰ button (computer), slide-in menu (phone) */
 #shell{display:flex;min-height:100vh}#shell>.wrap{flex:1;min-width:0}
 .side{position:sticky;top:0;height:100vh;flex:none;width:72px;background:var(--surface);border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:4px;overflow:hidden auto;transition:width .2s;z-index:30}
