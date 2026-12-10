@@ -175,10 +175,12 @@ function calFormView(){
   const cl=T.classes,ed=typeof calForm=='string'?E.find(x=>x.id==calForm):null,v=k=>esc(ed&&ed[k]?String(ed[k]).slice(0,k.endsWith('_time')?5:undefined):'');
   // A new event starts as All day; an edited one is All day if it has no start time
   const allDay=ed?!ed.start_time:true;
+  // Last day starts out the same as the date (a one-day event)
+  const startD=ed?v('starts_on'):calSel||todayYmd();
   return`<div class="card" style="margin-top:14px"><h3>${ed?'Edit event':'New event'}</h3>
   ${ed?(cl.length>1?`<p class="muted" style="margin:4px 0 0">${esc((cl.find(c=>c.id==ed.class_id)||{}).name||'')}</p>`:''):cl.length>1?`<label class="muted" for="evClass" style="display:block;margin-top:8px">Class</label><select id="evClass">${cl.map(c=>`<option value="${c.id}" ${c.id==cls?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
   <input id="evTitle" maxlength="100" placeholder="What’s happening? e.g. Picture day" aria-label="Event title" value="${v('title')}" style="margin-top:8px">
-  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${ed?v('starts_on'):calSel||todayYmd()}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date" value="${v('ends_on')}"></label></div>
+  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${startD}" data-prev="${startD}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date" value="${ed&&ed.ends_on?v('ends_on'):startD}" min="${startD}"></label></div>
   <label class="check"><input id="evAll" type="checkbox" ${allDay?'checked':''}> All day (no start or end time)</label>
   <div class="evgrid" id="evTimes" ${allDay?'hidden':''}><label class="muted">Starts at<input id="evStart" type="time" value="${v('start_time')}"></label><label class="muted">Ends at (optional)<input id="evStop" type="time" value="${v('end_time')}"></label></div>
   <textarea id="evDetails" maxlength="1000" placeholder="Details (optional)" aria-label="Details" style="margin-top:8px">${v('details')}</textarea>
@@ -615,7 +617,12 @@ document.addEventListener('click',async e=>{
 // Switching between phone and computer width redraws the menu; Escape closes the phone menu
 phone.addEventListener('change',()=>{mobOpen=false;render()});
 // Ticking All day hides the time boxes without redrawing the form (so typed text stays)
-document.addEventListener('change',e=>{if(e.target&&e.target.id=='evAll'){const t=$('evTimes');if(t)t.hidden=e.target.checked}});
+document.addEventListener('change',e=>{
+  if(e.target&&e.target.id=='evAll'){const t=$('evTimes');if(t)t.hidden=e.target.checked}
+  // When the date changes, move Last day with it if it was the same day, empty or now before the date
+  if(e.target&&e.target.id=='evDate'){const d=e.target.value,end=$('evEnd'),prev=e.target.dataset.prev;
+    if(end&&d){if(!end.value||end.value==prev||end.value<d)end.value=d;end.min=d}e.target.dataset.prev=d}
+});
 document.addEventListener('keydown',e=>{
   if(e.key=='Escape'&&mobOpen){mobOpen=false;render();const h=document.querySelector('nav .ham');if(h)h.focus();return}
   if(e.key!='Enter')return;const id=e.target.id||'';
