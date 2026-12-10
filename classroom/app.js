@@ -12,7 +12,7 @@ let U=null,P=null,mode='in',signRole='parent',draft={n:'',e:''},msg='',info='',b
 let cls=null,ctab='students',stu=null,ptab='home',kidSel=null,noteVis='private',noteDraft='';
 // Parent menu: deskOpen = labels showing on a computer (remembered), mobOpen = slide-in menu open on a phone
 const phone=window.matchMedia('(max-width:760px)');
-let homeKid=null,mobOpen=false,deskOpen=false;const famOpen=new Set();try{deskOpen=localStorage.getItem('sp-side')=='1'}catch(e){}
+let homeKid=null,mobOpen=false,deskOpen=false,stuReport=false;const famOpen=new Set();try{deskOpen=localStorage.getItem('sp-side')=='1'}catch(e){}
 let T={classes:[],students:[],reqs:[],posts:[],subjects:[],as:[],notes:[],prog:{},wk:{}};
 let K={kids:[],ann:[],upd:[],reqs:[],subjects:[],prog:{},as:[],notes:[],wk:{}};
 // Week starts Monday at midnight, local time
@@ -173,10 +173,14 @@ function evRow(e,canEdit,cname,showDate){
 function calFormView(){
   // calForm is true for a new event, or the id of the event being edited
   const cl=T.classes,ed=typeof calForm=='string'?E.find(x=>x.id==calForm):null,v=k=>esc(ed&&ed[k]?String(ed[k]).slice(0,k.endsWith('_time')?5:undefined):'');
+  // A new event starts as All day; an edited one is All day if it has no start time
+  const allDay=ed?!ed.start_time:true;
   return`<div class="card" style="margin-top:14px"><h3>${ed?'Edit event':'New event'}</h3>
   ${ed?(cl.length>1?`<p class="muted" style="margin:4px 0 0">${esc((cl.find(c=>c.id==ed.class_id)||{}).name||'')}</p>`:''):cl.length>1?`<label class="muted" for="evClass" style="display:block;margin-top:8px">Class</label><select id="evClass">${cl.map(c=>`<option value="${c.id}" ${c.id==cls?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
   <input id="evTitle" maxlength="100" placeholder="What’s happening? e.g. Picture day" aria-label="Event title" value="${v('title')}" style="margin-top:8px">
-  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${ed?v('starts_on'):calSel||todayYmd()}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date" value="${v('ends_on')}"></label><label class="muted">Starts at (optional)<input id="evStart" type="time" value="${v('start_time')}"></label><label class="muted">Ends at (optional)<input id="evStop" type="time" value="${v('end_time')}"></label></div>
+  <div class="evgrid"><label class="muted">Date<input id="evDate" type="date" value="${ed?v('starts_on'):calSel||todayYmd()}"></label><label class="muted">Last day (if more than one)<input id="evEnd" type="date" value="${v('ends_on')}"></label></div>
+  <label class="check"><input id="evAll" type="checkbox" ${allDay?'checked':''}> All day (no start or end time)</label>
+  <div class="evgrid" id="evTimes" ${allDay?'hidden':''}><label class="muted">Starts at<input id="evStart" type="time" value="${v('start_time')}"></label><label class="muted">Ends at (optional)<input id="evStop" type="time" value="${v('end_time')}"></label></div>
   <textarea id="evDetails" maxlength="1000" placeholder="Details (optional)" aria-label="Details" style="margin-top:8px">${v('details')}</textarea>
   <div class="row" style="margin-top:10px"><button class="pri" data-act="calSave">${ed?'Save changes':'Post event'}</button><button class="link" data-act="calCancel">Cancel</button></div>
   <p class="muted" style="margin:8px 0 0">${ed?'Parents see the changes right away. If the date, time or title changes, they also get an update.':'Parents in the class see it right away. They can’t change it.'}</p></div>`;
@@ -212,7 +216,7 @@ function subjectGrade(subj,scores){
 }
 function gradeCard(subj,scores,label){
   const g=subjectGrade(subj,scores);if(!g)return'';
-  let h=`<div class="card grade"><div class="row"><div><div class="muted">${esc(label||subj.name)} grade so far</div><div class="big">${g.grade===null?'–':g.grade+'%'}</div></div></div>`;
+  let h=`<div class="card grade"><div class="row"><div><div class="muted">${esc(label||subj.name)} grade so far</div><div class="big">${g.grade===null?'–':g.grade+'%'+` <span class="lg-letter" style="font-size:20px">${letter(g.grade)}</span>`}</div></div></div>`;
   if(!g.weighted)h+=`<p class="muted" style="margin:8px 0 0">Average of ${g.count} score${g.count==1?'':'s'}. Every score counts the same.</p>`;
   else{
     h+=`<ul class="parts">${g.parts.map(p=>`<li class="row"><span>${esc(p.name)}</span><span class="muted">counts ${r1(p.weight)}%</span><strong class="sp">${p.avg===null?'<span class="muted">no scores yet</span>':Math.round(p.avg)+'%'}</strong></li>`).join('')}</ul>`;
@@ -221,6 +225,23 @@ function gradeCard(subj,scores,label){
     if(g.uncounted)h+=`<p class="muted" style="margin:6px 0 0">${g.uncounted} score${g.uncounted==1?' has':'s have'} no type, so ${g.uncounted==1?'it isn’t':'they aren’t'} counted in this grade.</p>`;
   }
   return h+'</div>';
+}
+// Ontario elementary letter grades (Growing Success, since 2010). R means below the provincial standard.
+const LETTERS=[[95,'A+'],[87,'A'],[80,'A-'],[77,'B+'],[73,'B'],[70,'B-'],[67,'C+'],[63,'C'],[60,'C-'],[57,'D+'],[53,'D'],[50,'D-'],[0,'R']];
+const letter=p=>p===null||p===undefined?'':(LETTERS.find(([m])=>Math.round(p)>=m)||[0,'R'])[1];
+const scaleRows=()=>LETTERS.map(([m,l],i)=>{const hi=i?LETTERS[i-1][0]-1:100;return`<li class="row"><strong style="min-width:34px">${l}</strong><span class="muted">${m===0?'Below 50%':m+'–'+hi+'%'}</span></li>`}).join('');
+function reportCard(who,subjects,scores,statusOf,back){
+  const rows=subjects.map(s=>{const g=subjectGrade(s,scores),t=s.class_topics||[],m=t.filter(x=>statusOf(x.id)==2).length;return{s,g:g&&g.grade!==null?g.grade:null,m,t:t.length}});
+  const graded=rows.filter(r=>r.g!==null),avg=graded.length?Math.round(graded.reduce((a,r)=>a+r.g,0)/graded.length):null;
+  const today=new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'});
+  return`<button class="link noprint" ${back}>← Back</button>
+  <div class="row" style="margin-top:6px"><h1>Report card</h1><button class="sp noprint" data-act="print">Print or save as PDF</button></div>
+  <p class="muted" style="margin:6px 0 16px">${who} · As of ${today}</p>
+  <div class="card rc">${rows.length?`<table><thead><tr><th>Subject</th><th>Mark</th><th>Letter</th><th class="hide-sm">Topics mastered</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td>${esc(r.s.name)}</td><td>${r.g===null?'<span class="muted">No marks yet</span>':r.g+'%'}</td><td><strong class="lg-letter">${letter(r.g)||'–'}</strong></td><td class="hide-sm">${r.t?r.m+' of '+r.t:'–'}</td></tr>`).join('')}
+  </tbody>${avg!==null?`<tfoot><tr><td>Overall average</td><td>${avg}%</td><td><strong class="lg-letter">${letter(avg)}</strong></td><td class="hide-sm"></td></tr></tfoot>`:''}</table>`:'<p class="muted" style="margin:0">No subjects yet.</p>'}</div>
+  <p class="muted" style="margin:0 0 6px">Marks are each subject’s grade so far, from the scores the teacher has posted. Letters follow the Ontario elementary scale. This isn’t the official provincial report card.</p>
+  <details class="scale"><summary>How letter grades are worked out</summary><ul>${scaleRows()}</ul></details>`;
 }
 const catName=(subjects,id)=>{for(const s of subjects){const c=(s.grade_categories||[]).find(x=>x.id==id);if(c)return c.name}return''};
 
@@ -312,14 +333,15 @@ function weightsBox(s){
 function tStudent(){
   const s=T.students.find(x=>x.id==stu),statusOf=id=>T.prog[id]?T.prog[id].status:0;
   const subjName=id=>{const x=T.subjects.find(y=>y.id==id);return x?x.name:''};
-  return`<button class="link" data-act="backStu">← Back to students</button><h1 style="margin-top:6px">${sname(s)}</h1>
+  if(stuReport)return reportCard(sname(s)+' · '+esc((T.classes.find(c=>c.id==cls)||{}).name||''),T.subjects,T.as,statusOf,'data-act="report"');
+  return`<button class="link" data-act="backStu">← Back to students</button><div class="row" style="margin-top:6px"><h1>${sname(s)}</h1><button class="pri sp" data-act="report">Report card</button></div>
   <div class="card" style="margin-top:14px"><h3>Weekly goal</h3>${goalLine(s,T.wk[s.id])||'<p class="muted" style="margin:4px 0 0">No goal set. A goal counts topics you mark as Mastered from Monday to Sunday.</p>'}
   <div class="add"><input id="gGoal" type="number" min="1" max="20" inputmode="numeric" placeholder="Topics" value="${s.weekly_goal||''}" aria-label="Topics to master this week" style="max-width:100px"><input id="gFocus" maxlength="140" placeholder="Focus (optional)" value="${esc(s.goal_focus||'')}" aria-label="Focus for the week"></div>
   <div class="row" style="margin-top:8px"><button class="pri" data-act="saveGoal">Save goal</button>${s.weekly_goal?'<button class="link danger" data-act="clearGoal">Remove goal</button>':''}</div><p class="muted" style="margin:8px 0 0">Parents see the goal and progress on their child’s page.</p></div>
   <div class="sec"><h2>Progress</h2>${T.subjects.length?T.subjects.map(sj=>`<div class="card"><div class="row"><h3>${esc(sj.name)}</h3></div>${subjectBar(sj.class_topics,statusOf)}
   ${sj.class_topics.map(t=>`<div class="tp"><strong>${esc(t.name)}</strong><div class="seg" role="group" aria-label="${esc(t.name)} status">${LBL.map((l,i)=>`<button class="${statusOf(t.id)==i?'on':''}" data-act="tst" data-id="${t.id}" data-v="${i}">${l}</button>`).join('')}</div></div>`).join('')}</div>`).join('')+legend:`<div class="card muted">Add subjects and topics in the Subjects tab first.</div>`}</div>
   <div class="sec"><h2>Scores</h2><div class="card"><h3>Add a score</h3>
-  <div class="scores"><input id="aT" placeholder="Test name" aria-label="Test name"><input id="aS" type="number" min="0" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="aM" type="number" min="1" inputmode="decimal" placeholder="Out of" aria-label="Out of"></div>
+  <div class="scores"><input id="aT" placeholder="Test name" aria-label="Test name"><input id="aS" type="number" min="0" step="any" inputmode="decimal" placeholder="Score" aria-label="Score"><input id="aM" type="number" min="1" max="1000" step="any" inputmode="decimal" placeholder="Out of" aria-label="Out of"></div>
   <label class="muted" for="aSub" style="display:block;margin-top:8px">Subject and type of work</label>
   <select id="aSub"><option value="">No subject</option>${T.subjects.map(x=>x.grade_categories.length?x.grade_categories.map(c=>`<option value="${x.id}|${c.id}">${esc(x.name)} · ${esc(c.name)}</option>`).join('')+`<option value="${x.id}|">${esc(x.name)} · no type</option>`:`<option value="${x.id}|">${esc(x.name)}</option>`).join('')}</select>
   <button class="pri" style="margin-top:8px" data-act="addScore">Save score</button><p class="muted" style="margin:8px 0 0">Parents see scores right away.</p></div>
@@ -381,7 +403,8 @@ function pChild(){
   const topics=subjects.flatMap(s=>s.class_topics),mastered=topics.filter(t=>statusOf(t.id)==2).length;
   const avg=scores.length?Math.round(scores.reduce((a,x)=>a+pct(x),0)/scores.length):null;
   const att=attention(subjects,scores,progOf),groups=scoreGroups(subjects,scores);
-  return`<button class="link" data-act="ptab" data-id="kids">← My children</button><h1 style="margin-top:6px">${sname(k)}</h1><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
+  if(ptab=='report')return reportCard(sname(k)+(k.classes?' · '+esc(k.classes.name)+(k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''):''),subjects,scores,statusOf,'data-act="kid" data-id="'+k.id+'"');
+  return`<button class="link" data-act="ptab" data-id="kids">← My children</button><div class="row" style="margin-top:6px"><h1>${sname(k)}</h1><button class="pri sp" data-act="report">Report card</button></div><p class="muted" style="margin:6px 0 0">${esc(k.classes?k.classes.name:'')}${k.classes&&k.classes.teacher_name?' · '+esc(k.classes.teacher_name):''} · View only</p>
   ${k.weekly_goal?`<div class="card" style="margin-top:14px">${goalLine(k,K.wk[k.id])}</div>`:''}
   <div class="tiles" style="margin-top:14px"><div class="tile"><div class="big">${mastered}<span class="muted" style="font-size:16px">/${topics.length}</span></div><div class="muted">topics mastered</div></div><div class="tile"><div class="big">${avg===null?'–':avg+'%'}</div><div class="muted">average score</div></div><div class="tile"><div class="big">${scores.length}</div><div class="muted">scores posted</div></div></div>
   ${att.length?`<div class="sec"><h2>Worth a look</h2><div class="card"><ul class="att">${att.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`:''}
@@ -424,7 +447,7 @@ const svg=d=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke
 function menuItems(n){
   if(P.role=='teacher')return{cur:tpage=='calendar'?'tcal':'classes',items:[
     ['classes','My classes',ICO.kids,0,'back',''],['tcal','Calendar',ICO.cal,0,'tcal','']]};
-  return{cur:ptab=='child'?'kids':ptab,items:[
+  return{cur:ptab=='child'||ptab=='report'?'kids':ptab,items:[
     ['home','Announcements',ICO.home,n,'ptab','home'],['kids','My children',ICO.kids,0,'ptab','kids'],['calendar','Calendar',ICO.cal,0,'ptab','calendar'],['join','Join a class',ICO.join,0,'ptab','join'],['settings','Settings',ICO.set,0,'ptab','settings']]};
 }
 function sideView(n){
@@ -446,7 +469,7 @@ function render(){
   if(!P){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span>'+out;$('app').innerHTML=(msg?`<p class="warn">${esc(msg)}</p>`:'')+'<div class="card muted">Loading your account…</div>';return}
   let body;
   if(P.role=='teacher')body=tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
-  else body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():ptab=='child'&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+  else body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():(ptab=='child'||ptab=='report')&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
   // Left menu (computer) or slide-in menu (phone), the same for teachers and parents
   const n=P.role=='parent'?newCount():0,side=$('side');
   side.className='side'+(deskOpen?' open':'')+(mobOpen?' mob':'');
@@ -480,6 +503,8 @@ document.addEventListener('click',async e=>{
   /* parent menu */
   if(a=='side'){if(phone.matches)mobOpen=!mobOpen;else{deskOpen=!deskOpen;try{localStorage.setItem('sp-side',deskOpen?'1':'0')}catch(err){}}return render()}
   if(a=='hkid'){homeKid=id=='all'?null:id;return render()}
+  if(a=='report'){if(P.role=='teacher')stuReport=!stuReport;else ptab='report';window.scrollTo&&window.scrollTo(0,0);return render()}
+  if(a=='print'){window.print();return}
   if(a=='fam'){famOpen.has(id)?famOpen.delete(id):famOpen.add(id);return render()}
   if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
   /* calendar (teacher and parent) */
@@ -501,11 +526,12 @@ document.addEventListener('click',async e=>{
   if(a=='calCancel'){calForm=false;return render()}
   if(a=='calEdit'){if(!E.find(x=>x.id==id))return render();calForm=id;window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='calSave'){
-    const title=val('evTitle'),d=val('evDate'),end=val('evEnd'),st=val('evStart'),et=val('evStop'),det=($('evDetails')||{value:''}).value.trim();
+    const all=!!($('evAll')&&$('evAll').checked),title=val('evTitle'),d=val('evDate'),end=val('evEnd'),st=all?'':val('evStart'),et=all?'':val('evStop'),det=($('evDetails')||{value:''}).value.trim();
     const clsId=val('evClass')||cls||(T.classes[0]&&T.classes[0].id);
     if(!title||!/^\d{4}-\d{2}-\d{2}$/.test(d)){msg='Add a title and a date.';return render()}
     if(end&&end<d){msg='The last day can’t be before the first day.';return render()}
     if(end&&(pDate(end)-pDate(d))/DAY>60){msg='Events can last up to 60 days.';return render()}
+    if(!all&&!st){msg='Add a start time, or tick All day.';return render()}
     if(et&&!st){msg='Add a start time, or leave both times empty.';return render()}
     if(st&&et&&(!end||end==d)&&et<=st){msg='The end time must be after the start time.';return render()}
     const row={title:title.slice(0,100),details:det.slice(0,1000),starts_on:d,ends_on:end&&end!=d?end:null,start_time:st||null,end_time:et||null};
@@ -520,8 +546,8 @@ document.addEventListener('click',async e=>{
   if(a=='delEv'){if(armed!='ev'+id){armed='ev'+id;return render()}armed=null;return run(sb.from('class_events').delete().eq('id',id),'Event deleted.')}
   if(a=='open'){cls=id;stu=null;ctab='students';tpage='classes';return load()}
   if(a=='ctab'){ctab=id;return render()}
-  if(a=='stu'){stu=id;noteDraft='';noteVis='private';window.scrollTo&&window.scrollTo(0,0);return load()}
-  if(a=='backStu'){stu=null;ctab='students';return load()}
+  if(a=='stu'){stu=id;stuReport=false;noteDraft='';noteVis='private';window.scrollTo&&window.scrollTo(0,0);return load()}
+  if(a=='backStu'){stu=null;stuReport=false;ctab='students';return load()}
   if(a=='addClass'){
     const name=val('cName');if(!name){msg='Give the class a name.';return render()}
     busy=true;const r=await sb.from('classes').insert({name,grade:val('cGrade')}).select('id').single();busy=false;
@@ -544,7 +570,10 @@ document.addEventListener('click',async e=>{
   if(a=='tst'){const v=+b.dataset.v;if(T.prog[id]&&T.prog[id].status==v)return render();return run(sb.rpc('set_topic_status',{p_student:stu,p_topic:id,p_status:v}),v==2?'Marked as mastered. Parents get an update.':'')}
   if(a=='addScore'){
     const t=val('aT'),sc=parseFloat(val('aS')),mx=parseFloat(val('aM')),[sj,cat]=val('aSub').split('|');
-    if(!t||!isFinite(sc)||!isFinite(mx)||mx<=0||sc<0){msg='Enter a test name, a score and what it is out of.';return render()}
+    if(!t||!isFinite(sc)||!isFinite(mx)){msg='Enter a test name, a score and what it is out of.';return render()}
+    if(sc<0){msg='A score can’t be a negative number.';return render()}
+    if(mx<=0||mx>1000){msg='“Out of” must be between 1 and 1000.';return render()}
+    if(sc>mx){msg=`The score can’t be more than it’s out of (${mx}). That would be over 100%.`;return render()}
     return run(sb.from('assessments').insert({student_id:stu,subject_id:sj||null,category_id:(sj&&cat)||null,title:t,score:sc,max_score:mx}),'Score saved. Parents can see it now.');
   }
   if(a=='addCat'){
@@ -585,6 +614,8 @@ document.addEventListener('click',async e=>{
 });
 // Switching between phone and computer width redraws the menu; Escape closes the phone menu
 phone.addEventListener('change',()=>{mobOpen=false;render()});
+// Ticking All day hides the time boxes without redrawing the form (so typed text stays)
+document.addEventListener('change',e=>{if(e.target&&e.target.id=='evAll'){const t=$('evTimes');if(t)t.hidden=e.target.checked}});
 document.addEventListener('keydown',e=>{
   if(e.key=='Escape'&&mobOpen){mobOpen=false;render();const h=document.querySelector('nav .ham');if(h)h.focus();return}
   if(e.key!='Enter')return;const id=e.target.id||'';
