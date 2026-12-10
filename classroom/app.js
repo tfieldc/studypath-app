@@ -289,7 +289,7 @@ function authView(){
   return`<h1>${up?'Create your account':'Welcome back'}</h1><p class="muted" style="margin:6px 0 16px">Class announcements and progress, shared between teachers and families. One-way only: there is no messaging.</p>
   <div class="card">${up?`<p class="muted" style="margin:0 0 6px">I am a</p><div class="chips" style="margin-bottom:12px">${['parent','teacher'].map(r=>`<button class="chip ${signRole==r?'on':''}" aria-pressed="${signRole==r}" data-act="role" data-id="${r}">${r=='parent'?'Parent or guardian':'Teacher'}</button>`).join('')}</div><label class="muted" for="an">Your name (this is what the teacher or parents see)</label><input id="an" autocomplete="name" value="${esc(draft.n)}" style="margin-bottom:10px">`:''}
   <label class="muted" for="ae">Email</label><input id="ae" type="email" autocomplete="email" value="${esc(draft.e)}" style="margin-bottom:10px">
-  <label class="muted" for="ap">Password</label><input id="ap" type="password" autocomplete="${up?'new-password':'current-password'}">
+  <label class="muted" for="ap">Password</label><div class="pw"><input id="ap" type="password" autocomplete="${up?'new-password':'current-password'}"><button type="button" class="eye" data-act="pwEye" aria-label="Show password" aria-pressed="false" title="Show password">${svg(ICO.eye)}</button></div>
   <button class="pri" style="margin-top:12px" data-act="auth">${up?'Sign up':'Sign in'}</button>
   <p class="warn" style="margin:10px 0 0">${esc(msg)}</p>
   <button class="link" data-act="mode">${up?'I already have an account':'Create an account'}</button></div>`;
@@ -443,7 +443,9 @@ const ICO={
   join:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   set:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
   out:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
-  menu:'M4 6h16M4 12h16M4 18h16',x:'M6 6l12 12M18 6L6 18'};
+  menu:'M4 6h16M4 12h16M4 18h16',x:'M6 6l12 12M18 6L6 18',
+  eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff:'M17.9 17.9A10 10 0 0 1 12 19c-6.4 0-10-7-10-7a18 18 0 0 1 4.1-5.1M9.9 5.2A9 9 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20'};
 const svg=d=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 // Menu items: [key, label, icon, badge count, data-act, data-id]
 function menuItems(n){
@@ -489,6 +491,8 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.act,id=b.dataset.id;
   if(!['delStu','unlink','delPost','newCode','delSubj','delTopic','delScore','delNote','delCat','delEv'].includes(a))armed=null;
   if(a!='copy'&&a!='copyLetter')copied='';
+  if(a=='pwEye'){const i=$('ap');if(!i)return;const show=i.type=='password';i.type=show?'text':'password';const l=show?'Hide password':'Show password';
+    b.setAttribute('aria-pressed',show);b.setAttribute('aria-label',l);b.title=l;b.innerHTML=svg(show?ICO.eyeOff:ICO.eye);i.focus();return}
   if(a=='mode'){mode=mode=='in'?'up':'in';msg='';return render()}
   if(a=='role'){draft={n:val('an'),e:val('ae')};signRole=id;return render()}
   if(a=='auth'){
