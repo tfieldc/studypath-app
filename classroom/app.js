@@ -454,7 +454,7 @@ function render(){
   $('scrim').className=mobOpen?'scrim show':'scrim';
   document.title=(n?`(${n}) `:'')+'StudyPath Classroom';
   // On a phone the top bar holds the ☰ button; on a computer it's hidden and the left menu takes over
-  $('nav').innerHTML=`<button class="ham" data-act="side" aria-label="Open menu" aria-expanded="${mobOpen}">${svg(ICO.menu)}</button><span class="brand">StudyPath <b>Classroom</b></span>${n?`<span class="dotn sp" style="background:var(--warn);color:#fff" aria-label="${n} new">${n}</span>`:''}`;
+  $('nav').innerHTML=`<button class="ham" data-act="side" aria-label="Open menu" aria-expanded="${mobOpen}">${svg(ICO.menu)}</button><span class="brand">StudyPath <b>Classroom</b></span>${n?`<span class="dotn sp" style="background:var(--gold);color:#2B1A1F;font-weight:700" aria-label="${n} new">${n}</span>`:''}`;
   $('app').innerHTML=(info?`<div class="banner">${esc(info)}</div>`:'')+(msg?`<p class="warn">${esc(msg)}</p>`:'')+body;
   document.querySelectorAll('#app .danger').forEach(b=>{if(/^Tap again/.test(b.textContent))b.classList.add('armed')});
 }
