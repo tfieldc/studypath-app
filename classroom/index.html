@@ -56,7 +56,7 @@ ul{list-style:none;margin:0;padding:0}li{padding:8px 0;border-top:1px solid var(
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
 .big{font:700 28px/1 "Bricolage Grotesque",sans-serif;margin-bottom:4px}
 .sc{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}.sc:first-child{border-top:0}.sc>span:first-child{flex:1;min-width:150px}
-.scores{display:grid;grid-template-columns:1fr 80px 80px;gap:8px;margin-top:10px}
+.scores{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.scores input:first-child{grid-column:1/-1}
 svg text{fill:var(--muted);font:11px Figtree,sans-serif}
 .weights{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line)}
 .grade{border-color:var(--accent)}.grade .big{color:var(--accent);margin-top:4px}
@@ -110,6 +110,14 @@ button.ico{border:0;background:none;font-size:24px;line-height:1;padding:4px 10p
 .scale{margin-top:4px;font-size:14px}.scale summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}.scale ul{columns:2;margin-top:6px}.scale li{border:0;padding:3px 0;gap:8px}
 @media (max-width:480px){.hide-sm{display:none}}
 @media print{.side,nav,.noprint,.scrim{display:none!important}body{background:#fff}#shell{display:block}.card{box-shadow:none;break-inside:avoid}.wrap{max-width:none;padding:0}.scale[open] ul,.scale ul{display:block}}
+/* Wider screens: use the space with columns and cards side by side (phones stay one column) */
+body.menu .wrap{max-width:1180px;padding-left:28px;padding-right:28px}
+.narrow{max-width:760px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
+.cards>.card{margin:0}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 28px;align-items:start}
+@media (min-width:1000px){.cols{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}.cols>.side-col,.cols>.side-col>.sec:first-child{margin-top:0}.cols>div>.sec:first-child{margin-top:0}}
+@media (max-width:760px){body.menu .wrap{padding-left:16px;padding-right:16px}}
 /* Parent menu: icon bar on the left that opens with the ☰ button (computer), slide-in menu (phone) */
 #shell{display:flex;min-height:100vh}#shell>.wrap{flex:1;min-width:0}
 .side{position:sticky;top:0;height:100vh;flex:none;width:72px;background:var(--brand);color:var(--brand-ink);border-right:0;padding:12px;display:flex;flex-direction:column;gap:4px;overflow:hidden auto;transition:width .2s;z-index:30}
