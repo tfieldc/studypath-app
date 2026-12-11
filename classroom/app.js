@@ -437,13 +437,17 @@ function pSettings(){
 }
 
 /* ---------- Support ---------- */
-// Messages are saved as numbered requests (simple tickets) in support_requests.
-// Later they can be forwarded to email or a ticketing tool without changing this page.
+// Teachers open support tickets for the StudyPath team (saved in support_requests).
+// Later they can be sent on to an email inbox or a help desk without changing this page.
+// Parents get quick answers and are pointed to the school or their child's teacher.
 let SUP={reqs:[],loaded:false};
+const PRI={normal:'Normal',low:'Low: whenever you can',urgent:'Urgent: I can’t use StudyPath'};
+const tno=id=>'SP-'+String(id).padStart(4,'0');
 const TOPICS={help:'Help using StudyPath',problem:'Something isn’t working',idea:'Suggest an idea',account:'My account',other:'Something else'};
 const SUPST={open:'Open',in_progress:'In progress',closed:'Closed'};
 async function loadSupport(){
-  const r=await sb.from('support_requests').select('id,topic,message,status,created_at').order('created_at',{ascending:false}).limit(20);
+  if(P.role!='teacher'){SUP={reqs:[],loaded:true};return}
+  const r=await sb.from('support_requests').select('id,subject,topic,priority,message,status,created_at').order('created_at',{ascending:false}).limit(20);
   SUP={reqs:r.data||[],loaded:true};
 }
 const FAQ={
@@ -452,27 +456,36 @@ const FAQ={
     ['Can I message the teacher here?','No. StudyPath is one-way on purpose, so teachers can share news without a pile of messages. To reach the teacher, use the school’s usual way, like email, the school office, or a note.'],
     ['Where are my child’s grades?','Go to <strong>My children</strong>, pick your child, then tap <strong>Report card</strong> for every subject with a mark and letter grade. Scores and notes are on your child’s page too.'],
     ['Can I read announcements in another language?','Yes. Go to <strong>Settings</strong> and pick a language. Announcements are translated for you automatically.'],
-    ['How do I put StudyPath on my phone’s home screen?','iPhone: open it in Safari, tap Share (or ⋯ then Share), then Add to Home Screen. Android: open it in Chrome, tap ⋮, then Add to Home screen.']],
+    ['How do I put StudyPath on my phone’s home screen?','iPhone: open it in Safari, tap Share (or ⋯ then Share), then Add to Home Screen. Android: open it in Chrome, tap ⋮, then Add to Home screen.'],
+    ['Something in the app isn’t working. Who do I tell?','Let your child’s teacher know what happened. Teachers can contact the StudyPath team directly, and we’ll sort it out.']],
   teacher:[
     ['How do parents join my class?','Share your class code, or tap <strong>Copy letter for parents</strong> on your class page and send that. Parents ask to join, and you approve them in the <strong>Requests</strong> tab.'],
     ['What’s the difference between a class code and a family code?','The class code is for the whole class, and you approve each parent. A family code belongs to one student. A parent who uses it is linked to that child right away, without a request.'],
     ['How are grades worked out?','In <strong>Subjects</strong>, add types of work (like Tests 60% and Homework 40%). Each score counts toward its type, and the subject grade is the weighted average. Letter grades follow the Ontario scale.'],
     ['Can parents reply to me?','No. Everything is one-way. Parents can see announcements, events and anything you share, but they can’t message you here.'],
-    ['How do I remove a parent?','Open the <strong>Students</strong> tab, tap <strong>Family code and parents</strong> under the student, then <strong>Remove</strong> next to the parent.']]};
+    ['How do I remove a parent?','Open the <strong>Students</strong> tab, tap <strong>Family code and parents</strong> under the student, then <strong>Remove</strong> next to the parent.'],
+    ['A parent says something isn’t working. What do I do?','Open a ticket here and describe what the parent saw. Parents can’t open tickets themselves, so you’re their link to us.']]};
 function supportView(){
-  const faq=FAQ[P.role]||FAQ.parent;
-  return`<h1>Support</h1><p class="muted" style="margin:6px 0 16px">Find a quick answer, or send us a message and we’ll get back to you by email.</p>
+  const faq=FAQ[P.role]||FAQ.parent,quick=`<div class="card faq">${faq.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`;
+  if(P.role!='teacher')return`<h1>Support</h1><p class="muted" style="margin:6px 0 16px">Quick answers to common questions.</p>
+  <div class="cols"><div class="sec" style="margin-top:0"><h2>Quick answers</h2>${quick}</div>
+  <div class="side-col"><div class="card"><h3>Need more help?</h3>
+  <p style="margin:8px 0 0"><strong>Questions about your child</strong>, like grades, behaviour or homework: contact the school or your child’s teacher the usual way.</p>
+  <p style="margin:10px 0 0"><strong>Something in the app isn’t working:</strong> tell your child’s teacher what happened. Teachers can contact the StudyPath team directly.</p></div></div></div>`;
+  return`<h1>Support</h1><p class="muted" style="margin:6px 0 16px">Find a quick answer, or open a ticket with the StudyPath team. We’ll reply by email.</p>
   <div class="cols"><div>
-  <div class="card"><h3>Contact us</h3>
-  <label class="muted" for="supTopic" style="display:block;margin-top:10px">What’s it about?</label>
-  <select id="supTopic">${Object.entries(TOPICS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select>
-  <label class="muted" for="supMsg" style="display:block;margin-top:10px">Your message</label>
-  <textarea id="supMsg" maxlength="4000" placeholder="Tell us what happened or what you need"></textarea>
+  <div class="card"><h3>Contact StudyPath support</h3>
+  <label class="muted" for="supSubj" style="display:block;margin-top:10px">Subject</label>
+  <input id="supSubj" maxlength="120" placeholder="A short summary">
+  <div class="evgrid"><label class="muted">What’s it about?<select id="supTopic">${Object.entries(TOPICS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+  <label class="muted">How urgent?<select id="supPri">${Object.entries(PRI).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label></div>
+  <label class="muted" for="supMsg" style="display:block;margin-top:10px">Details</label>
+  <textarea id="supMsg" maxlength="4000" placeholder="What happened, what you expected, and the steps to see it again"></textarea>
   <p class="muted" style="margin:6px 0 10px;font-size:13px">Please don’t include grades or private details about a student. We’ll reply to <strong>${esc(U.email||'your account email')}</strong>.</p>
-  <button class="pri" data-act="supSend">Send message</button></div>
-  <div class="sec"><h2>My requests</h2>${!SUP.loaded?'<div class="card muted">Loading…</div>':SUP.reqs.length?SUP.reqs.map(r=>`<div class="card"><div class="row"><h3>#${r.id} · ${esc(TOPICS[r.topic]||r.topic)}</h3><span class="tag sp ${r.status=='closed'?'':'on'}">${SUPST[r.status]||esc(r.status)}</span></div><p class="muted" style="margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.message.length>220?r.message.slice(0,220)+'…':r.message)}</p><div class="meta"><span>Sent ${fmt(r.created_at)}</span></div></div>`).join(''):'<div class="card muted">You haven’t sent any messages yet.</div>'}</div>
+  <button class="pri" data-act="supSend">Open ticket</button></div>
+  <div class="sec"><h2>My tickets</h2>${!SUP.loaded?'<div class="card muted">Loading…</div>':SUP.reqs.length?SUP.reqs.map(r=>`<div class="card"><div class="row"><h3><span class="muted" style="font-weight:600">${tno(r.id)}</span> ${esc(r.subject)}</h3><span class="tag sp ${r.status=='closed'?'':'on'}">${SUPST[r.status]||esc(r.status)}</span></div><p class="muted" style="margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.message.length>220?r.message.slice(0,220)+'…':r.message)}</p><div class="meta"><span>${esc(TOPICS[r.topic]||r.topic)}</span>${r.priority=='urgent'?'<span class="warn" style="font-weight:600">Urgent</span>':''}<span>Opened ${fmt(r.created_at)}</span></div></div>`).join(''):'<div class="card muted">You haven’t opened any tickets yet.</div>'}</div>
   </div>
-  <div class="sec side-col"><h2>Quick answers</h2><div class="card faq">${faq.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></div></div>`;
+  <div class="sec side-col"><h2>Quick answers</h2>${quick}</div></div>`;
 }
 
 /* ---------- Parent menu ---------- */
@@ -554,11 +567,12 @@ document.addEventListener('click',async e=>{
   if(a=='print'){window.print();return}
   if(a=='support'){if(P.role=='teacher'){tpage='support';cls=null;stu=null}else{ptab='support';kidSel=null}mobOpen=false;msg='';window.scrollTo&&window.scrollTo(0,0);render();await loadSupport();return render()}
   if(a=='supSend'){
-    const topic=val('supTopic'),message=val('supMsg');
-    if(!message){msg='Write a message first.';return render()}
-    busy=true;const r=await sb.from('support_requests').insert({role:P.role,name:P.display_name,email:U.email||null,topic,message}).select('id').single();busy=false;
-    if(r.error){msg=/try again tomorrow/.test(r.error.message)?r.error.message:'Your message didn’t send. Please try again.';return render()}
-    info=`Thanks! Request #${r.data.id} was sent. We’ll reply to ${U.email||'your email'}.`;msg='';await loadSupport();window.scrollTo&&window.scrollTo(0,0);return render()}
+    if(P.role!='teacher')return;
+    const subject=val('supSubj'),topic=val('supTopic'),priority=val('supPri'),message=val('supMsg');
+    if(!subject||!message){msg='Add a subject and some details first.';return render()}
+    busy=true;const r=await sb.from('support_requests').insert({role:'teacher',name:P.display_name,email:U.email||null,subject,topic,priority,message}).select('id').single();busy=false;
+    if(r.error){msg=/try again tomorrow/.test(r.error.message)?r.error.message:'Your ticket didn’t send. Please try again.';return render()}
+    info=`Thanks! Ticket ${tno(r.data.id)} is open. We’ll reply to ${U.email||'your email'}.`;msg='';await loadSupport();window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='fam'){famOpen.has(id)?famOpen.delete(id):famOpen.add(id);return render()}
   if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
   /* calendar (teacher and parent) */
