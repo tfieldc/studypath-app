@@ -436,6 +436,45 @@ function pSettings(){
   <button class="pri" data-act="saveEmail">Save</button></div></div>`;
 }
 
+/* ---------- Support ---------- */
+// Messages are saved as numbered requests (simple tickets) in support_requests.
+// Later they can be forwarded to email or a ticketing tool without changing this page.
+let SUP={reqs:[],loaded:false};
+const TOPICS={help:'Help using StudyPath',problem:'Something isn’t working',idea:'Suggest an idea',account:'My account',other:'Something else'};
+const SUPST={open:'Open',in_progress:'In progress',closed:'Closed'};
+async function loadSupport(){
+  const r=await sb.from('support_requests').select('id,topic,message,status,created_at').order('created_at',{ascending:false}).limit(20);
+  SUP={reqs:r.data||[],loaded:true};
+}
+const FAQ={
+  parent:[
+    ['How do I join my child’s class?','Go to <strong>Join a class</strong> and enter the class code from the teacher, with your child’s first name and last initial. The teacher approves your request, then you’ll see everything. If the teacher gave you a family code, use that instead and you’re linked right away.'],
+    ['Can I message the teacher here?','No. StudyPath is one-way on purpose, so teachers can share news without a pile of messages. To reach the teacher, use the school’s usual way, like email, the school office, or a note.'],
+    ['Where are my child’s grades?','Go to <strong>My children</strong>, pick your child, then tap <strong>Report card</strong> for every subject with a mark and letter grade. Scores and notes are on your child’s page too.'],
+    ['Can I read announcements in another language?','Yes. Go to <strong>Settings</strong> and pick a language. Announcements are translated for you automatically.'],
+    ['How do I put StudyPath on my phone’s home screen?','iPhone: open it in Safari, tap Share (or ⋯ then Share), then Add to Home Screen. Android: open it in Chrome, tap ⋮, then Add to Home screen.']],
+  teacher:[
+    ['How do parents join my class?','Share your class code, or tap <strong>Copy letter for parents</strong> on your class page and send that. Parents ask to join, and you approve them in the <strong>Requests</strong> tab.'],
+    ['What’s the difference between a class code and a family code?','The class code is for the whole class, and you approve each parent. A family code belongs to one student. A parent who uses it is linked to that child right away, without a request.'],
+    ['How are grades worked out?','In <strong>Subjects</strong>, add types of work (like Tests 60% and Homework 40%). Each score counts toward its type, and the subject grade is the weighted average. Letter grades follow the Ontario scale.'],
+    ['Can parents reply to me?','No. Everything is one-way. Parents can see announcements, events and anything you share, but they can’t message you here.'],
+    ['How do I remove a parent?','Open the <strong>Students</strong> tab, tap <strong>Family code and parents</strong> under the student, then <strong>Remove</strong> next to the parent.']]};
+function supportView(){
+  const faq=FAQ[P.role]||FAQ.parent;
+  return`<h1>Support</h1><p class="muted" style="margin:6px 0 16px">Find a quick answer, or send us a message and we’ll get back to you by email.</p>
+  <div class="cols"><div>
+  <div class="card"><h3>Contact us</h3>
+  <label class="muted" for="supTopic" style="display:block;margin-top:10px">What’s it about?</label>
+  <select id="supTopic">${Object.entries(TOPICS).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select>
+  <label class="muted" for="supMsg" style="display:block;margin-top:10px">Your message</label>
+  <textarea id="supMsg" maxlength="4000" placeholder="Tell us what happened or what you need"></textarea>
+  <p class="muted" style="margin:6px 0 10px;font-size:13px">Please don’t include grades or private details about a student. We’ll reply to <strong>${esc(U.email||'your account email')}</strong>.</p>
+  <button class="pri" data-act="supSend">Send message</button></div>
+  <div class="sec"><h2>My requests</h2>${!SUP.loaded?'<div class="card muted">Loading…</div>':SUP.reqs.length?SUP.reqs.map(r=>`<div class="card"><div class="row"><h3>#${r.id} · ${esc(TOPICS[r.topic]||r.topic)}</h3><span class="tag sp ${r.status=='closed'?'':'on'}">${SUPST[r.status]||esc(r.status)}</span></div><p class="muted" style="margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.message.length>220?r.message.slice(0,220)+'…':r.message)}</p><div class="meta"><span>Sent ${fmt(r.created_at)}</span></div></div>`).join(''):'<div class="card muted">You haven’t sent any messages yet.</div>'}</div>
+  </div>
+  <div class="sec side-col"><h2>Quick answers</h2><div class="card faq">${faq.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></div></div>`;
+}
+
 /* ---------- Parent menu ---------- */
 const ICO={
   home:'M3 11l18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6',
@@ -444,16 +483,17 @@ const ICO={
   join:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
   set:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
   out:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  help:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01',
   menu:'M4 6h16M4 12h16M4 18h16',x:'M6 6l12 12M18 6L6 18',
   eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   eyeOff:'M17.9 17.9A10 10 0 0 1 12 19c-6.4 0-10-7-10-7a18 18 0 0 1 4.1-5.1M9.9 5.2A9 9 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20'};
 const svg=d=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 // Menu items: [key, label, icon, badge count, data-act, data-id]
 function menuItems(n){
-  if(P.role=='teacher')return{cur:tpage=='calendar'?'tcal':'classes',items:[
-    ['classes','My classes',ICO.kids,0,'back',''],['tcal','Calendar',ICO.cal,0,'tcal','']]};
+  if(P.role=='teacher')return{cur:tpage=='calendar'?'tcal':tpage=='support'?'support':'classes',items:[
+    ['classes','My classes',ICO.kids,0,'back',''],['tcal','Calendar',ICO.cal,0,'tcal',''],['support','Support',ICO.help,0,'support','']]};
   return{cur:ptab=='child'||ptab=='report'?'kids':ptab,items:[
-    ['home','Announcements',ICO.home,n,'ptab','home'],['kids','My children',ICO.kids,0,'ptab','kids'],['calendar','Calendar',ICO.cal,0,'ptab','calendar'],['join','Join a class',ICO.join,0,'ptab','join'],['settings','Settings',ICO.set,0,'ptab','settings']]};
+    ['home','Announcements',ICO.home,n,'ptab','home'],['kids','My children',ICO.kids,0,'ptab','kids'],['calendar','Calendar',ICO.cal,0,'ptab','calendar'],['join','Join a class',ICO.join,0,'ptab','join'],['settings','Settings',ICO.set,0,'ptab','settings'],['support','Support',ICO.help,0,'support','']]};
 }
 function sideView(n){
   const{cur,items}=menuItems(n),mob=phone.matches,open=mob?mobOpen:deskOpen;
@@ -473,8 +513,8 @@ function render(){
   if(!U){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span><span class="beta">beta</span>';$('app').innerHTML=authView();return}
   if(!P){$('nav').innerHTML='<span class="brand">StudyPath <b>Classroom</b></span>'+out;$('app').innerHTML=(msg?`<p class="warn">${esc(msg)}</p>`:'')+'<div class="card muted">Loading your account…</div>';return}
   let body;
-  if(P.role=='teacher')body=tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
-  else body=ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():(ptab=='child'||ptab=='report')&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
+  if(P.role=='teacher')body=tpage=='support'?supportView():tpage=='calendar'?tCalendar():cls&&T.classes.find(x=>x.id==cls)?(stu&&T.students.find(x=>x.id==stu)?tStudent():tClass()):tClasses();
+  else body=ptab=='support'?supportView():ptab=='join'?pJoin():ptab=='settings'?pSettings():ptab=='calendar'?pCalendar():ptab=='kids'?pKids():(ptab=='child'||ptab=='report')&&kidSel&&K.kids.find(x=>x.id==kidSel)?pChild():pHome();
   // Left menu (computer) or slide-in menu (phone), the same for teachers and parents
   const n=P.role=='parent'?newCount():0,side=$('side');
   side.className='side'+(deskOpen?' open':'')+(mobOpen?' mob':'');
@@ -512,6 +552,13 @@ document.addEventListener('click',async e=>{
   if(a=='hkid'){homeKid=id=='all'?null:id;return render()}
   if(a=='report'){if(P.role=='teacher')stuReport=!stuReport;else ptab='report';window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='print'){window.print();return}
+  if(a=='support'){if(P.role=='teacher'){tpage='support';cls=null;stu=null}else{ptab='support';kidSel=null}mobOpen=false;msg='';window.scrollTo&&window.scrollTo(0,0);render();await loadSupport();return render()}
+  if(a=='supSend'){
+    const topic=val('supTopic'),message=val('supMsg');
+    if(!message){msg='Write a message first.';return render()}
+    busy=true;const r=await sb.from('support_requests').insert({role:P.role,name:P.display_name,email:U.email||null,topic,message}).select('id').single();busy=false;
+    if(r.error){msg=/try again tomorrow/.test(r.error.message)?r.error.message:'Your message didn’t send. Please try again.';return render()}
+    info=`Thanks! Request #${r.data.id} was sent. We’ll reply to ${U.email||'your email'}.`;msg='';await loadSupport();window.scrollTo&&window.scrollTo(0,0);return render()}
   if(a=='fam'){famOpen.has(id)?famOpen.delete(id):famOpen.add(id);return render()}
   if(a=='trToggle'){showOrig.has(id)?showOrig.delete(id):showOrig.add(id);return render()}
   /* calendar (teacher and parent) */
